@@ -489,3 +489,55 @@ async def get_db() -> AsyncSession:
 - **启动时**：FastAPI lifespan 不提前建连接，引擎懒加载
 - **关闭时**：`await engine.dispose()` 释放连接池，避免 asyncpg 报错
 - **测试时**：`conftest.py` 配置 `WindowsSelectorEventLoopPolicy`（Windows 兼容），共享一个 session-scoped 事件循环
+
+### 6.5 Alembic 数据库迁移
+
+> 使用 Alembic 管理所有 DDL 变更，保证表结构与 ORM 模型一致。
+
+#### 目录结构
+
+```
+backend/
+  alembic.ini                  # Alembic 主配置
+  alembic/
+    env.py                     # 迁移环境（导入 Base + models）
+    script.py.mako             # 迁移脚本模板
+    versions/                  # 自动生成的迁移文件
+```
+
+#### 关键配置
+
+| 配置项 | 值 | 说明 |
+|--------|-----|------|
+| 迁移驱动 | `psycopg2-binary`（同步） | Alembic 用同步连接执行 DDL |
+| 运行时驱动 | `asyncpg`（异步） | 应用用异步连接读写数据 |
+| `script_location` | `alembic` | 迁移脚本目录 |
+| `sqlalchemy.url` | `env.py` 动态注入 | 从 `settings.DATABASE_URL_SYNC` 读取 |
+
+#### 常用命令
+
+```powershell
+# 生成初始迁移（对比 models ↔ 数据库，自动生成 CREATE TABLE）
+alembic revision --autogenerate -m "init: create 19 tables"
+
+# 执行迁移到最新版本
+alembic upgrade head
+
+# 查看当前数据库版本
+alembic current
+
+# 查看迁移历史
+alembic history
+
+# 回滚一个版本
+alembic downgrade -1
+```
+
+#### 初始迁移
+
+| 属性 | 值 |
+|------|-----|
+| Revision ID | `3407685d1ea9` |
+| 创建时间 | 2026-12-25 |
+| 创建表数 | 19 |
+| 状态 | ✅ 已执行 |

@@ -1,0 +1,51 @@
+# ============================================================
+# Enterprise Service Agent — Docker Compose (开发环境)
+# ============================================================
+# 启动全部服务：   docker compose up -d
+# 仅启动数据库：   docker compose up -d postgres redis
+# 停止：           docker compose down
+# 停止并清数据：   docker compose down -v
+# ============================================================
+
+services:
+  # ==========================================================
+  # PostgreSQL 16 + pgvector
+  # ==========================================================
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: esa-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: enterprise_service_agent
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ==========================================================
+  # Redis 7
+  # ==========================================================
+  redis:
+    image: redis:7-alpine
+    container_name: esa-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+  redis_data:

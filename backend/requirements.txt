@@ -18,12 +18,12 @@ uvicorn[standard]>=0.32,<1.0
 pydantic>=2.10,<3.0
 pydantic-settings>=2.7,<3.0
 
-# Database (后续任务逐步启用)
+# Database
 # ------------------------------------------------------------
-# sqlalchemy[asyncio]>=2.0,<3.0
-# asyncpg>=0.30,<1.0
-# alembic>=1.14,<2.0
-# pgvector>=0.3,<1.0
+sqlalchemy[asyncio]>=2.0,<3.0
+asyncpg>=0.30,<1.0
+# alembic>=1.14,<2.0   # 任务 5 启用
+# pgvector>=0.3,<1.0   # RAG 阶段启用
 
 # Auth (后续任务逐步启用)
 # ------------------------------------------------------------

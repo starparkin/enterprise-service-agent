@@ -14,7 +14,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from sqlalchemy import text
+
 from app.core.config import settings
+from app.core.database import engine
 
 
 # ============================================================
@@ -32,6 +35,7 @@ async def lifespan(app: FastAPI):
 
     # ---- shutdown ----
     print(f"[shutdown] {settings.APP_NAME} is shutting down...")
+    await engine.dispose()  # 释放数据库连接池
 
 
 # ============================================================
@@ -61,10 +65,28 @@ app.add_middleware(
 # ============================================================
 @app.get("/api/v1/health")
 async def health_check():
-    """健康检查接口。"""
+    """健康检查接口 — 检查服务是否存活。"""
     return {
         "status": "healthy",
         "service": settings.APP_NAME,
         "version": settings.APP_VERSION,
         "debug": settings.DEBUG,
     }
+
+
+@app.get("/api/v1/health/db")
+async def db_health_check():
+    """数据库连接检查 — 验证 PostgreSQL 是否可达。"""
+    try:
+        async with engine.connect() as conn:
+            result = await conn.execute(text("SELECT 1"))
+            row = result.fetchone()
+        return {
+            "database": "connected",
+            "result": str(row[0]) if row else None,
+        }
+    except Exception as e:
+        return {
+            "database": "disconnected",
+            "error": str(e),
+        }

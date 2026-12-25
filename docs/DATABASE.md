@@ -436,3 +436,56 @@ alembic upgrade head
 # 回滚
 alembic downgrade -1
 ```
+
+---
+
+## 六、SQLAlchemy 2.0 异步实现（已落地）
+
+项目使用 SQLAlchemy 2.0 异步模式连接 PostgreSQL，核心模块位于 `backend/app/core/database.py`。
+
+### 6.1 引擎配置
+
+```python
+from sqlalchemy.ext.asyncio import create_async_engine
+
+engine = create_async_engine(
+    url="postgresql+asyncpg://postgres:postgres@localhost:5432/enterprise_service_agent",
+    echo=True,           # DEBUG 模式打印 SQL
+    pool_size=10,         # 连接池常驻连接数
+    max_overflow=20,      # 超出 pool_size 后最大额外连接数
+    pool_pre_ping=True,   # 取连接前 SELECT 1 验证有效性
+)
+```
+
+### 6.2 Session 工厂
+
+```python
+from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession
+
+AsyncSessionLocal = async_sessionmaker(
+    bind=engine,
+    class_=AsyncSession,
+    expire_on_commit=False,
+)
+```
+
+### 6.3 请求级 Session 依赖注入
+
+```python
+async def get_db() -> AsyncSession:
+    async with AsyncSessionLocal() as session:
+        try:
+            yield session
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
+```
+
+每个 HTTP 请求通过 `Depends(get_db)` 获得独立 Session，正常结束自动提交，异常自动回滚。
+
+### 6.4 生命周期管理
+
+- **启动时**：FastAPI lifespan 不提前建连接，引擎懒加载
+- **关闭时**：`await engine.dispose()` 释放连接池，避免 asyncpg 报错
+- **测试时**：`conftest.py` 配置 `WindowsSelectorEventLoopPolicy`（Windows 兼容），共享一个 session-scoped 事件循环

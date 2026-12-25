@@ -97,6 +97,40 @@ GET /api/v1/orders?page=1&page_size=20&sort_by=created_at&sort_order=desc
 
 ## 二、接口列表
 
+---
+### 2.0 系统健康检查 `GET /api/v1/health`
+
+| 方法 | 路径 | 说明 | 权限 |
+|------|------|------|------|
+| GET | /health | 服务存活检查 | 公开 |
+| GET | /health/db | 数据库连接检查 | 公开 |
+
+#### GET /health
+
+```json
+// Response (200)
+{
+  "status": "healthy",
+  "service": "Enterprise Service Agent",
+  "version": "0.1.0",
+  "debug": true
+}
+```
+
+#### GET /health/db
+
+```json
+// Response — 连接成功 (200)
+{
+  "database": "connected",
+  "result": "1"
+}
+```
+
+> 失败不抛 500，返回 `"database":"disconnected"` + `"error"`，便于负载均衡器健康探测。
+
+---
+
 ### 2.1 认证模块 `POST /api/v1/auth`
 
 | 方法 | 路径 | 说明 | 权限 |

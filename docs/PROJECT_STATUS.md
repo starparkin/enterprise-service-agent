@@ -2,13 +2,13 @@
 
 > Enterprise Service Agent — 企业智能售后运营 Agent 平台
 >
-> 最后更新：2026-12-24
+> 最后更新：2026-12-25
 
 ---
 
 ## 一、当前阶段
 
-**第一阶段：需求分析与架构设计** 🔄 进行中
+**第二阶段：后端基础工程** 🔄 进行中（3/8）
 
 ---
 
@@ -16,8 +16,8 @@
 
 | 阶段 | 名称 | 状态 | 完成度 |
 |------|------|------|--------|
-| 一 | 需求分析与架构设计 | 🔄 进行中 | 80% |
-| 二 | 后端基础工程 | ⏳ 未开始 | 0% |
+| 一 | 需求分析与架构设计 | ✅ 已完成 | 100% |
+| 二 | 后端基础工程 | 🔄 进行中 | 37% |
 | 三 | 电商业务系统 | ⏳ 未开始 | 0% |
 | 四 | Agent 基础开发 | ⏳ 未开始 | 0% |
 | 五 | RAG 知识库 | ⏳ 未开始 | 0% |
@@ -33,29 +33,49 @@
 
 ### 3.1 已完成 ✅
 
+所有第一阶段规划任务均已完成：
+
 | 任务 | 产物 | 完成时间 |
 |------|------|----------|
-| 项目需求分析 | PROJECT_MASTER.md（第 1–4 章） | ✅ |
-| 核心业务场景定义 | PROJECT_MASTER.md（第 3 章） | ✅ |
-| 项目功能清单 | PROJECT_MASTER.md（第 7 章） | ✅ |
-| P0/P1/P2 功能划分 | PROJECT_MASTER.md（第 14 章） | ✅ |
+| 项目需求分析 | PROJECT_MASTER.md | ✅ |
+| 核心业务场景定义 | PROJECT_MASTER.md | ✅ |
+| 项目功能清单（P0/P1/P2）| PROJECT_MASTER.md | ✅ |
 | 系统整体架构 | ARCHITECTURE.md | ✅ |
-| 技术栈及选型理由 | ARCHITECTURE.md（第 3 章） | ✅ |
-| Agent 工作流设计 | ARCHITECTURE.md（第 2.3 节） | ✅ |
-| 数据库设计 | DATABASE.md | ✅ |
-| API 接口规划 | API_SPEC.md | ✅ |
-| 项目目录结构规划 | PROJECT_MASTER.md（第 10 章） | ✅ |
+| 技术栈及选型理由 | ARCHITECTURE.md | ✅ |
+| Agent 工作流设计 | ARCHITECTURE.md | ✅ |
+| 数据库设计（20 表） | DATABASE.md | ✅ |
+| API 接口规范（11 模块）| API_SPEC.md | ✅ |
 | 分阶段开发计划 | DEVELOPMENT_PLAN.md | ✅ |
-| 验收标准定义 | PROJECT_MASTER.md（第 15 章） | ✅ |
-| 部署架构设计 | ARCHITECTURE.md（第 4 章） | ✅ |
-| 安全设计 | ARCHITECTURE.md（第 6 章） | ✅ |
+| 验收标准定义 | PROJECT_MASTER.md | ✅ |
+| 部署架构设计 | ARCHITECTURE.md | ✅ |
+| 安全设计 | ARCHITECTURE.md | ✅ |
+| 设计方案用户确认 | — | ✅ |
 
-### 3.2 待完成 ⬜
+> **第一阶段已于 2026-12-24 完成并进入第二阶段。**
 
-| 任务 | 说明 |
-|------|------|
-| 设计方案最终确认 | 用户审核所有设计文档 |
-| 开发环境搭建指南 | 编写本地开发环境配置步骤 |
+---
+
+## 四、第二阶段详细进度
+
+Phase 2 包含 8 个任务，当前完成 3 个：
+
+### 4.1 已完成 ✅
+
+| 序号 | 任务 | 产物 | 完成时间 |
+|------|------|------|----------|
+| 1 | Python venv + FastAPI 骨架 | `backend/app/main.py`、`requirements.txt` | 2026-12-24 |
+| 2 | 配置管理（pydantic-settings）| `backend/app/core/config.py`、`.env` | 2026-12-24 |
+| 3 | 数据库连接（SQLAlchemy async）| `backend/app/core/database.py`、`docker-compose.yml` | 2026-12-25 |
+
+### 4.2 待完成 ⬜
+
+| 序号 | 任务 | 说明 |
+|------|------|------|
+| 4 | SQLAlchemy ORM 模型 | 定义 20 张表的 Base 子类 |
+| 5 | Alembic 数据库迁移 | 生成初始迁移并执行 CREATE TABLE |
+| 6 | 统一异常处理与日志 | 全局 exception handler + structlog |
+| 7 | 用户认证（JWT）| 登录/注册/Token 刷新 |
+| 8 | Pytest 基础测试完善 | 模型、迁移、认证测试 |
 
 ---
 
@@ -118,14 +138,13 @@
 
 ## 八、下一步行动
 
-1. ✅ 用户确认第一阶段设计方案
-2. ⬜ 进入第二阶段：后端基础工程
-   - 创建 Python 虚拟环境
-   - FastAPI 项目初始化
-   - 配置管理（环境变量）
-   - 数据库连接与 SQLAlchemy 模型
-   - Alembic 迁移
-   - 日志系统
-   - 异常处理
-   - 用户认证（JWT）
-   - 基础测试
+1. ✅ 第一阶段：架构设计（已完成）
+2. 🔄 第二阶段：后端基础工程（3/8 完成）
+   - ✅ 任务 1：Python venv + FastAPI 骨架
+   - ✅ 任务 2：配置管理（pydantic-settings）
+   - ✅ 任务 3：数据库连接（SQLAlchemy 异步引擎 + Docker Compose）
+   - ⬜ 任务 4：SQLAlchemy ORM 模型
+   - ⬜ 任务 5：Alembic 数据库迁移
+   - ⬜ 任务 6：统一异常处理与日志
+   - ⬜ 任务 7：用户认证（JWT）
+   - ⬜ 任务 8：Pytest 基础测试完善

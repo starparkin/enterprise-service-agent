@@ -108,8 +108,13 @@ app.add_exception_handler(Exception, generic_exception_handler)
 
 
 # ============================================================
-# Test Routes（仅在 DEBUG 模式下注册，用于 pytest 验证异常处理）
+# Application Routers
 # ============================================================
+# 认证路由（注册、登录、刷新、个人信息）
+from app.api.auth import router as auth_router
+app.include_router(auth_router)
+
+# Test Routes（仅在 DEBUG 模式下注册，用于 pytest 验证异常处理）
 if settings.DEBUG:
     from app.api.test_exception_routes import router as test_router
     app.include_router(test_router)

@@ -17,6 +17,7 @@ uvicorn[standard]>=0.32,<1.0
 # ------------------------------------------------------------
 pydantic>=2.10,<3.0
 pydantic-settings>=2.7,<3.0
+email-validator>=2.2,<3.0  # pydantic EmailStr 类型依赖
 
 # Database
 # ------------------------------------------------------------
@@ -26,10 +27,10 @@ alembic>=1.14,<2.0
 psycopg2-binary>=2.9,<3.0  # Alembic 迁移（同步驱动，不与 asyncpg 冲突）
 # pgvector>=0.3,<1.0   # RAG 阶段启用
 
-# Auth (后续任务逐步启用)
+# Auth
 # ------------------------------------------------------------
-# python-jose[cryptography]>=3.3,<4.0
-# passlib[bcrypt]>=1.7,<2.0
+pyjwt[crypto]>=2.9,<3.0
+passlib[bcrypt]>=1.7,<2.0
 
 # Testing
 # ------------------------------------------------------------

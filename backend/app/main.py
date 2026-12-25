@@ -10,14 +10,27 @@ Enterprise Service Agent — FastAPI Application Entry Point
     健康检查    http://localhost:8000/api/v1/health
 """
 
+import time
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config import settings
 from app.core.database import engine
+from app.core.exceptions import AppException
+from app.core.exception_handlers import (
+    app_exception_handler,
+    generic_exception_handler,
+    http_exception_handler,
+    validation_exception_handler,
+)
+from app.core.logging import get_logger, setup_logging
+
+logger = get_logger(__name__)
 
 
 # ============================================================
@@ -27,15 +40,20 @@ from app.core.database import engine
 async def lifespan(app: FastAPI):
     """FastAPI 生命周期管理。"""
     # ---- startup ----
-    print(f"[startup] {settings.APP_NAME} v{settings.APP_VERSION} is starting up...")
-    print(f"[startup] Environment: {'DEBUG' if settings.DEBUG else 'PRODUCTION'}")
-    print(f"[startup] Log level: {settings.LOG_LEVEL}")
+    setup_logging()
+    logger.info(
+        "app_starting",
+        name=settings.APP_NAME,
+        version=settings.APP_VERSION,
+        debug=settings.DEBUG,
+    )
 
     yield  # 应用运行中
 
     # ---- shutdown ----
-    print(f"[shutdown] {settings.APP_NAME} is shutting down...")
-    await engine.dispose()  # 释放数据库连接池
+    logger.info("app_shutting_down")
+    await engine.dispose()
+    logger.info("engine_disposed")
 
 
 # ============================================================
@@ -45,7 +63,7 @@ app = FastAPI(
     title=settings.APP_NAME,
     description="企业智能售后运营 Agent 平台 — API 服务",
     version=settings.APP_VERSION,
-    docs_url="/docs" if settings.DEBUG else None,  # 生产环境可关闭文档
+    docs_url="/docs" if settings.DEBUG else None,
     redoc_url="/redoc" if settings.DEBUG else None,
     lifespan=lifespan,
 )
@@ -58,6 +76,43 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# ============================================================
+# 请求日志中间件
+# ============================================================
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    """记录每个 HTTP 请求的方法、路径、状态码和耗时。"""
+    start_time = time.perf_counter()
+    response = await call_next(request)
+    elapsed_ms = (time.perf_counter() - start_time) * 1000
+
+    logger.info(
+        "request",
+        method=request.method,
+        path=request.url.path,
+        status_code=response.status_code,
+        elapsed_ms=round(elapsed_ms, 2),
+    )
+    return response
+
+
+# ============================================================
+# 全局异常处理器注册
+# ============================================================
+app.add_exception_handler(AppException, app_exception_handler)
+app.add_exception_handler(StarletteHTTPException, http_exception_handler)
+app.add_exception_handler(RequestValidationError, validation_exception_handler)
+app.add_exception_handler(Exception, generic_exception_handler)
+
+
+# ============================================================
+# Test Routes（仅在 DEBUG 模式下注册，用于 pytest 验证异常处理）
+# ============================================================
+if settings.DEBUG:
+    from app.api.test_exception_routes import router as test_router
+    app.include_router(test_router)
 
 
 # ============================================================
@@ -86,6 +141,7 @@ async def db_health_check():
             "result": str(row[0]) if row else None,
         }
     except Exception as e:
+        logger.error("db_health_check_failed", error=str(e))
         return {
             "database": "disconnected",
             "error": str(e),

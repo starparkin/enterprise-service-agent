@@ -222,3 +222,73 @@ async def test_all_tables_reflectable_in_db():
     # 注意：只有执行过 Alembic migrate 后，这些表才会存在于 DB
     # 本次只验证模型定义正确，不做数据库存在性断言
     assert isinstance(db_tables, set)
+
+
+# ============================================================
+# 字段约束——nullable / unique
+# ============================================================
+@pytest.mark.parametrize("table_name, not_nullable_cols", [
+    ("users", {"username", "hashed_password", "role", "is_active"}),
+    ("products", {"sku", "name", "category", "price"}),
+    ("return_policies", {"name", "max_days", "is_active"}),
+    ("orders", {"order_no", "user_id", "status"}),
+    ("order_items", {"order_id", "product_id", "quantity", "unit_price", "subtotal"}),
+    ("logistics", {"order_id", "status"}),
+    ("tickets", {"ticket_no", "user_id", "type", "status"}),
+    ("ticket_records", {"ticket_id", "operator_id", "action"}),
+    ("refund_requests", {"ticket_id", "amount", "status"}),
+    ("approval_tasks", {"refund_request_id", "approver_id", "status"}),
+    ("knowledge_bases", {"name"}),
+    ("documents", {"knowledge_base_id", "title", "status"}),
+    ("document_chunks", {"document_id", "content", "chunk_index"}),
+    ("agent_runs", {"status"}),
+    ("tool_calls", {"agent_run_id", "tool_name"}),
+    ("conversations", {"user_id", "status"}),
+    ("messages", {"conversation_id", "role", "content"}),
+    ("evaluation_cases", {"title", "scenario", "difficulty"}),
+    ("evaluation_results", {"case_id", "passed"}),
+])
+def test_required_columns_not_nullable(table_name, not_nullable_cols, all_tables):
+    """验证核心业务列不允许 NULL。"""
+    if table_name not in all_tables:
+        pytest.skip(f"{table_name} 未注册")
+    table = Base.metadata.tables[table_name]
+    for col_name in not_nullable_cols:
+        col = table.columns.get(col_name)
+        if col is None:
+            continue  # 该列可能在其他测试中验证
+        assert not col.nullable, f"{table_name}.{col_name} 应为 NOT NULL"
+
+
+@pytest.mark.parametrize("table_name, unique_cols", [
+    ("users", {"username", "email"}),
+    ("products", {"sku"}),
+    ("orders", {"order_no"}),
+    ("tickets", {"ticket_no"}),
+])
+def test_unique_constraints(table_name, unique_cols, all_tables):
+    """验证唯一约束列确实设置了 unique=True。"""
+    if table_name not in all_tables:
+        pytest.skip(f"{table_name} 未注册")
+    table = Base.metadata.tables[table_name]
+    for col_name in unique_cols:
+        col = table.columns.get(col_name)
+        if col is None:
+            continue
+        assert col.unique, f"{table_name}.{col_name} 应为 UNIQUE"
+
+
+# ============================================================
+# 字符串长度约束（避免默认长度 255 带来意外截断）
+# ============================================================
+def test_string_columns_have_length():
+    """
+    验证 String 列显式指定了长度（避免 SQLAlchemy 默认行为不一致）。
+    """
+    for table_name in Base.metadata.tables:
+        table = Base.metadata.tables[table_name]
+        for col in table.columns:
+            if "varchar" in str(col.type).lower() or "string" in str(col.type).lower():
+                assert col.type.length is not None, (
+                    f"{table_name}.{col.name} 未指定字符串长度"
+                )

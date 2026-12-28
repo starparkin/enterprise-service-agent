@@ -114,6 +114,15 @@ app.add_exception_handler(Exception, generic_exception_handler)
 from app.api.auth import router as auth_router
 app.include_router(auth_router)
 
+# 商品管理路由
+from app.api.products import product_router, policy_router
+app.include_router(product_router)
+app.include_router(policy_router)
+
+# 订单管理路由
+from app.api.orders import router as orders_router
+app.include_router(orders_router)
+
 # Test Routes（仅在 DEBUG 模式下注册，用于 pytest 验证异常处理）
 if settings.DEBUG:
     from app.api.test_exception_routes import router as test_router

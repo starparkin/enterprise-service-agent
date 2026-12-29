@@ -134,6 +134,10 @@ if settings.DEBUG:
     from app.api.test_exception_routes import router as test_router
     app.include_router(test_router)
 
+# 知识库 & RAG 路由
+from app.api.rag import router as rag_router
+app.include_router(rag_router)
+
 
 # ============================================================
 # Health Check

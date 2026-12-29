@@ -106,6 +106,7 @@ class Settings(BaseSettings):
     # Embedding / Rerank（后续阶段启用）
     # ============================================================
     EMBEDDING_MODEL: str = "BAAI/bge-small-zh-v1.5"
+    EMBEDDING_DIMENSION: int = 512
     RERANK_MODEL: str = "BAAI/bge-reranker-base"
 
 

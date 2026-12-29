@@ -6,9 +6,11 @@ embedding 列启用 pgvector 后使用 Vector(1536)。
 """
 
 import uuid
-from sqlalchemy import String, Text, Integer, ForeignKey
+from sqlalchemy import String, Text, Integer, ForeignKey, Index
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from pgvector.sqlalchemy import Vector
 
 from app.models.base import BaseModel
 
@@ -85,8 +87,9 @@ class DocumentChunk(BaseModel):
     content: Mapped[str] = mapped_column(
         Text, nullable=False, comment="分块文本"
     )
-    # TODO: 安装 pgvector 后替换为 Vector(1536)
-    # embedding: Mapped[...] = mapped_column(Vector(1536), comment="向量嵌入")
+    embedding: Mapped[list[float] | None] = mapped_column(
+        Vector(512), nullable=True, comment="向量嵌入"
+    )
     chunk_index: Mapped[int] = mapped_column(
         Integer, nullable=False, comment="分块序号"
     )
@@ -99,6 +102,17 @@ class DocumentChunk(BaseModel):
 
     # ---- 关系 ----
     document: Mapped["Document"] = relationship("Document", back_populates="chunks")
+
+    # 向量索引（IVFFlat 用于 ANN 近似近邻检索）
+    __table_args__ = (
+        Index(
+            "ix_document_chunks_embedding",
+            "embedding",
+            postgresql_using="ivfflat",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+            postgresql_with={"lists": 100},
+        ),
+    )
 
     def __repr__(self) -> str:
         return f"<DocumentChunk(index={self.chunk_index!r})>"

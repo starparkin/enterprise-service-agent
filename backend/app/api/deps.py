@@ -29,13 +29,17 @@ async def get_db():
 
 
 async def get_current_user(
-    authorization: str = Header(...),
+    authorization: str | None = Header(None),
     db=Depends(get_db),
 ) -> User:
     """
     从 Authorization header 中提取 Bearer token 并返回当前用户。
     未登录 → 401；Token 无效 / 过期 → 401；用户不存在 / 停用 → 401。
     """
+    # 0. 检查 header 是否存在
+    if not authorization:
+        raise UnauthorizedException("缺少 Authorization header")
+
     # 1. 提取 Bearer token
     if not authorization.startswith("Bearer "):
         raise UnauthorizedException("需要 Bearer Token，格式: Authorization: Bearer <token>")

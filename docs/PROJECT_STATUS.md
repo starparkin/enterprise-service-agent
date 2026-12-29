@@ -2,13 +2,13 @@
 
 > Enterprise Service Agent — 企业智能售后运营 Agent 平台
 >
-> 最后更新：2026-12-28
+> 最后更新：2026-12-29
 
 ---
 
 ## 一、当前阶段
 
-**第二阶段：后端基础工程** ✅ 已完成（8/8）
+**第三阶段：电商业务系统** ✅ 已完成 — 下一阶段：Agent 基础开发
 
 ---
 
@@ -18,7 +18,7 @@
 |------|------|------|--------|
 | 一 | 需求分析与架构设计 | ✅ 已完成 | 100% |
 | 二 | 后端基础工程 | ✅ 已完成 | 100% |
-| 三 | 电商业务系统 | 🔄 进行中 | 25%（2/8） |
+| 三 | 电商业务系统 | ✅ 已完成 | 100%（8/8） |
 | 四 | Agent 基础开发 | ⏳ 未开始 | 0% |
 | 五 | RAG 知识库 | ⏳ 未开始 | 0% |
 | 六 | LangGraph 工作流 | ⏳ 未开始 | 0% |
@@ -72,17 +72,20 @@ Phase 2 包含 8 个任务，全部完成：
 | 7 | 用户认证（JWT） | `app/core/security.py`、`app/api/auth.py`、`app/api/deps.py` | 2026-12-25 |
 | 8 | Pytest 基础测试完善 | `tests/` 92 个测试（7 模块全覆盖） | 2026-12-28 |
 
-### 4.2 测试覆盖汇总（92 个测试）
+### 4.2 测试覆盖汇总（124 个测试）
 
 | 测试文件 | 数量 | 覆盖范围 |
 |----------|------|----------|
 | `tests/test_main.py` | 8 | 健康检查、API 文档、配置管理 |
 | `tests/test_database.py` | 4 | 引擎连接、Session 创建、事务提交/回滚 |
-| `tests/test_models.py` | 31 | 表注册、列存在、UUID、FK、关系、nullable、unique、字符串长度 |
+| `tests/test_models.py` | 49 | 表注册、列存在、UUID、FK、关系、nullable、unique、字符串长度 |
 | `tests/test_migrations.py` | 4 | 19 表 DB 存在、alembic_version、列类型、孤儿表 |
 | `tests/test_exceptions.py` | 8 | 404/422/AppException/500 统一响应格式 |
 | `tests/test_auth.py` | 14 | 注册、登录、Token 刷新、个人信息、边界条件 |
 | `tests/test_e2e_smoke.py` | 4 | 完整认证流程、停用用户登录、受保护接口 |
+| `tests/test_products.py` | 6 | 商品 CRUD 权限（401/403/404/422）|
+| `tests/test_orders.py` | 12 | 订单 CRUD、取消、管理员操作、跨用户隔离 |
+| `tests/test_tickets.py` | 15 | 工单 CRUD、退款申请、审批流程、跨用户隔离 |
 
 ---
 
@@ -125,7 +128,7 @@ Phase 2 包含 8 个任务，全部完成：
 | 里程碑 | 关联阶段 | 核心产出 | 目标日期 |
 |--------|----------|----------|----------|
 | M1 | 一 | 设计方案完成并确认 | 2026-12 |
-| M2 | 二 + 三 | 后端基础 + 电商业务可运行 | 待定 |
+| M2 | 二 + 三 | 后端基础 + 电商业务可运行 | ✅ 2026-12-29 |
 | M3 | 四 | Agent 可完成基本工具调用 | 待定 |
 | M4 | 五 + 六 | RAG + LangGraph 工作流完整 | 待定 |
 | M5 | 七 | 人工审批闭环验证通过 | 待定 |
@@ -143,26 +146,84 @@ Phase 2 包含 8 个任务，全部完成：
 
 ---
 
-## 五、第三阶段详细进度（进行中）
+## 五、第三阶段详细进度
+
+Phase 3 包含 8 个任务，全部完成：
 
 ### 5.1 已完成 ✅
 
 | 序号 | 任务 | 产物 | 完成时间 |
 |------|------|------|----------|
-| 3.1 | 商品管理 CRUD | `app/api/products.py`、`services/product.py`、`schemas/product.py`、学习文档 | 2026-12-28 |
+| 3.1 | 商品管理 CRUD | `app/api/products.py`、`services/product.py`、`schemas/product.py` | 2026-12-28 |
+| 3.2 | 订单管理 CRUD | `app/api/orders.py`、`services/order.py`、`schemas/order.py` | 2026-12-29 |
+| 3.3 | 工单管理 CRUD | `app/api/tickets.py`、`services/ticket.py`、`schemas/ticket.py` | 2026-12-29 |
+| 3.4 | 退款申请 | `app/api/tickets.py` (POST /tickets/{id}/refund) | 2026-12-29 |
+| 3.5 | 审批流程 | `app/api/tickets.py` (PATCH /approvals/{id}/approve|reject) | 2026-12-29 |
+| 3.6 | 权限验证 | `app/api/deps.py` — `get_current_user`、`_require_admin` | 2026-12-28 |
+| 3.7 | 业务逻辑测试 | `tests/test_products.py`(6)、`test_orders.py`(12)、`test_tickets.py`(15) | 2026-12-29 |
+| 3.8 | 阶段文档与验收 | 学习文档（03-05）、PROJECT_STATUS 更新 | 2026-12-29 |
 
-**产物明细**：
-- 10 个 API 端点（商品 5 + 售后政策 5）
-- 权限三层：未登录→401、customer→403、admin→200
-- ReturnPolicy 模型对齐 DATABASE.md（新增 5 字段）
-- Alembic 迁移 `3a1b2c3d4e5f`
-- 6 个 API 测试（401/403/404/422）
-- 学习文档 `docs/learning/03-product-management.md`
+### 5.2 已实现 API 端点（共 21 个）
+
+| 模块 | 路由前缀 | 端点 | 方法 | 权限 |
+|------|----------|------|------|------|
+| 商品 | `/api/v1/products` | `GET /` | 列表（分页+筛选+搜索） | 已认证 |
+| | | `GET /{id}` | 详情 | 已认证 |
+| | | `POST /` | 新增 | admin |
+| | | `PUT /{id}` | 更新 | admin |
+| | | `DELETE /{id}` | 软删除 | admin |
+| 售后政策 | `/api/v1/return-policies` | `GET /` | 列表（分页+分类） | 已认证 |
+| | | `GET /{id}` | 详情 | 已认证 |
+| | | `POST /` | 新增 | admin |
+| | | `PUT /{id}` | 更新 | admin |
+| | | `DELETE /{id}` | 软删除 | admin |
+| 订单 | `/api/v1/orders` | `POST /` | 创建订单 | 已认证 |
+| | | `GET /` | 列表（用户自见/customer、全量/admin） | 已认证 |
+| | | `GET /{id}` | 详情（跨用户隔离） | 已认证 |
+| | | `PATCH /{id}/cancel` | 取消订单（仅 pending） | 已认证 |
+| | | `PATCH /{id}/status` | 更新状态 | admin |
+| 工单 | `/api/v1/tickets` | `POST /` | 创建工单 | 已认证 |
+| | | `GET /` | 列表（用户自见/customer、全量/admin） | 已认证 |
+| | | `GET /{id}` | 详情 | 已认证 |
+| | | `PATCH /{id}/status` | 流转状态 | agent/admin |
+| | | `POST /{id}/refund` | 发起退款 → 创建审批 | 已认证 |
+| 审批 | `/api/v1/approvals` | `PATCH /{id}/approve` | 批准 | admin |
+| | | `PATCH /{id}/reject` | 驳回 | admin |
+
+### 5.3 数据模型（Phase 3 相关）
+
+| 表 | 关键字段 | 关联 |
+|----|----------|------|
+| `products` | sku, name, category, price, stock | `return_policies.category` |
+| `return_policies` | name, category, return_window_days, refund_type, priority | — |
+| `orders` | order_no, user_id, status, total_amount | → users, → order_items |
+| `order_items` | order_id, product_id, quantity, unit_price, subtotal | → orders, → products |
+| `tickets` | ticket_no, user_id, order_id, type, status, assigned_to | → users |
+| `ticket_records` | ticket_id, operator_id, action, detail | → tickets |
+| `refund_requests` | ticket_id, amount, reason, status | → tickets |
+| `approval_tasks` | refund_request_id, approver_id, status, comment | → refund_requests, → users |
+
+### 5.4 测试覆盖汇总（Phase 3 新增 32 个）
+
+| 测试文件 | 数量 | 覆盖范围 |
+|----------|------|----------|
+| `tests/test_products.py` | 6 | 商品 CRUD 权限：未认证→401、customer→403、404、422 |
+| `tests/test_orders.py` | 12 | 创建/查询/取消/管理员操作/跨用户隔离/重复商品/状态校验 |
+| `tests/test_tickets.py` | 15 | 创建/查询/筛选/退款/审批/跨用户隔离/角色权限 |
+
+### 5.5 学习文档产出
+
+| 文件 | 内容 |
+|------|------|
+| `docs/learning/03-product-management.md` | 商品与售后政策：三层权限模型（401/403/200）、CRUD 流程、软删除策略 |
+| `docs/learning/04-order-management.md` | 订单管理：订单-商品多对多（order_items）、用户隔离、状态流转 |
+| `docs/learning/05-ticket-workflow.md` | 工单与售后：工单生命周期、退款→审批流转、角色权限矩阵 |
 
 ---
 
 ## 九、下一步行动
 
 1. ✅ 第一阶段：架构设计（已完成）
-2. ✅ 第二阶段：后端基础工程（8/8 完成，88 测试通过）
-3. 🔄 第三阶段：电商业务系统（3.1 完成，剩余 7 个任务）
+2. ✅ 第二阶段：后端基础工程（8/8 完成，92 测试通过）
+3. ✅ 第三阶段：电商业务系统（8/8 完成，124 测试通过）
+4. ⏳ 第四阶段：Agent 基础开发 — LLM 接入、Agent 框架、工具调用

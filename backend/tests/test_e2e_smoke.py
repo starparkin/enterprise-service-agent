@@ -77,9 +77,9 @@ async def test_auth_protected_endpoints_without_token():
     """未登录无法访问 /me 和其他受保护接口。"""
     transport = ASGITransport(app=app, raise_app_exceptions=False)
     async with AsyncClient(transport=transport, base_url="http://test") as c:
-        # 无 Authorization header → 422（Header(...) 是必填字段）
+        # 无 Authorization header → 401（JWT 依赖校验返回）
         me = await c.get("/api/v1/auth/me")
-        assert me.status_code == 422
+        assert me.status_code == 401
 
 
 @pytest.mark.asyncio

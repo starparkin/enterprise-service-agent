@@ -124,6 +124,9 @@ class RefundRequest(BaseModel):
     status: Mapped[str] = mapped_column(
         String(32), default="pending", comment="审批状态"
     )
+    idempotency_key: Mapped[str] = mapped_column(
+        String(64), nullable=False, unique=True, comment="幂等键"
+    )
     reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id"), comment="审核人"
     )
@@ -148,8 +151,8 @@ class ApprovalTask(BaseModel):
     refund_request_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("refund_requests.id"), nullable=False, comment="关联退款申请"
     )
-    approver_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("users.id"), nullable=False, comment="审批人"
+    approver_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True, comment="审批人"
     )
     status: Mapped[str] = mapped_column(
         String(32), default="pending", comment="审批状态"

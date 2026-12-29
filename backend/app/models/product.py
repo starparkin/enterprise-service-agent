@@ -19,21 +19,38 @@ if TYPE_CHECKING:
 
 
 class ReturnPolicy(BaseModel):
-    """售后政策表 — 定义每种商品的退换货规则。"""
+    """售后政策表 — 定义每种商品的退换货规则。
+
+    字段对齐 DATABASE.md §3.2：name, category, return_window_days,
+    requires_unopened, refund_type, conditions, priority。
+    """
 
     __tablename__ = "return_policies"
 
     name: Mapped[str] = mapped_column(
         String(128), nullable=False, comment="政策名称"
     )
+    category: Mapped[str] = mapped_column(
+        String(64), nullable=False, comment="适用商品类别"
+    )
     description: Mapped[str | None] = mapped_column(
-        Text, comment="政策详细说明"
+        Text, comment="政策详细说明（扩展字段）"
+    )
+    return_window_days: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=7, comment="可退货天数"
+    )
+    requires_unopened: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, comment="是否需未拆封"
+    )
+    refund_type: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="full",
+        comment="退款类型：full / partial / exchange_only"
     )
     conditions: Mapped[str | None] = mapped_column(
         Text, comment="适用条件（JSON 或 Markdown）"
     )
-    max_days: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=7, comment="售后最大有效期（天）"
+    priority: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, comment="匹配优先级，数字越大越优先"
     )
     is_active: Mapped[bool] = mapped_column(
         Boolean, default=True, comment="是否启用"
@@ -68,6 +85,9 @@ class Product(BaseModel):
     )
     return_policy_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("return_policies.id"), comment="关联售后政策"
+    )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True, comment="是否上架"
     )
 
     # ---- 关系 ----

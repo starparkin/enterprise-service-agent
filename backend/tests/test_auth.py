@@ -181,11 +181,11 @@ async def test_me_success():
 
 @pytest.mark.asyncio
 async def test_me_no_auth():
-    """无 Authorization header 返回 422（Header(...) 是必填字段）。"""
+    """无 Authorization header 返回 401。"""
     transport = ASGITransport(app=app, raise_app_exceptions=False)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         resp = await client.get("/api/v1/auth/me")
-    assert resp.status_code == 422
+    assert resp.status_code == 401
 
 
 @pytest.mark.asyncio

@@ -123,6 +123,12 @@ app.include_router(policy_router)
 from app.api.orders import router as orders_router
 app.include_router(orders_router)
 
+# 工单 & 售后路由
+from app.api.tickets import router as tickets_router, refund_router, approval_router
+app.include_router(tickets_router)
+app.include_router(refund_router)
+app.include_router(approval_router)
+
 # Test Routes（仅在 DEBUG 模式下注册，用于 pytest 验证异常处理）
 if settings.DEBUG:
     from app.api.test_exception_routes import router as test_router

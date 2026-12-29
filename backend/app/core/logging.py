@@ -30,7 +30,7 @@ def _configure(debug: bool = True, level: str = "INFO") -> None:
     )
 
     shared_processors: list = [
-        structlog.stdlib.add_log_level_name,
+        structlog.processors.add_log_level,
         structlog.stdlib.add_logger_name,
         structlog.processors.TimeStamper(fmt="iso", utc=False),
         structlog.dev.set_exc_info,

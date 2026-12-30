@@ -4,7 +4,9 @@
 >
 > 版本：v1.0 | 协议：RESTful + SSE | 文档：FastAPI 自动生成 OpenAPI（/docs）
 >
-> **实现状态（2026-12-29）**：✅ 2.0 健康检查 · ✅ 2.1 认证 · ✅ 2.3 商品管理 · ✅ 2.4 订单管理 · ✅ 2.7 工单管理 · ✅ 2.8 人工审批 · ⏳ 2.5 会话 · ⏳ 2.6 Agent · ⏳ 2.9 知识库 · ⏳ 2.10 监控 · ⏳ 2.11 评估
+> **实现状态（2026-12-30）**：✅ 2.0 健康检查 · ✅ 2.1 认证 · ✅ 2.3 商品管理 · ✅ 2.4 订单管理 · ✅ 2.7 工单/退款 · ✅ 2.8 人工审批 · ✅ 2.9 知识库（RAG） · ⏳ 2.2 用户管理 · ⏳ 2.5 会话 · ⏳ 2.6 Agent 对话（SSE） · ⏳ 2.10 监控 · ⏳ 2.11 评估
+>
+> 已实现部分的**路径 / 方法 / 字段以代码实际路由为准**（或看 `/docs` OpenAPI）；与下方设计稿不一致处已在对应小节标注「实现现状」。未标 ✅ 的模块只有设计稿，尚无后端实现。实际成功响应为业务对象本身（设计稿中的 `{code, data}` 包裹未采用），错误响应走 `app/core/exception_handlers.py` 的统一格式。
 
 ---
 
@@ -341,154 +343,219 @@ data: {"agent_run_id": "uuid", "ticket_id": "uuid", "status": "pending_approval"
 
 ---
 
-### 2.7 工单管理 `GET/POST/PUT /api/v1/tickets`
+### 2.7 工单 / 退款 `/api/v1/tickets` ✅
 
-| 方法 | 路径 | 说明 | 权限 |
-|------|------|------|------|
-| GET | /tickets | 工单列表 | agent / admin（本人创建的工单） |
-| GET | /tickets/{id} | 工单详情 | 有权限的用户 |
-| POST | /tickets | 创建工单（手动） | 已认证 |
-| PUT | /tickets/{id}/status | 更新工单状态 | agent / admin |
-| POST | /tickets/{id}/assign | 分配工单 | admin |
-| GET | /tickets/{id}/records | 工单处理记录 | 有权限的用户 |
+> 实现现状：`backend/app/api/tickets.py` + `app/services/ticket.py`。与下方设计稿的差异：不存在 `PUT /tickets/{id}/status`、`POST /tickets/{id}/assign`、`GET /tickets/{id}/records` 路由；退款为 `POST /tickets/{id}/refund`。
+
+| 方法 | 实际路径 | 说明 | 权限 |
+|------|----------|------|------|
+| GET | /tickets | 工单列表（分页 + status/type 筛选） | 已认证：customer 仅本人；agent/admin 全量 |
+| GET | /tickets/{id} | 工单详情 | 有权限的用户（跨用户隔离） |
+| POST | /tickets | 创建工单 | 已认证 |
+| PATCH | /tickets/{id}/status | 工单状态流转 | agent / admin |
+| POST | /tickets/{id}/refund | 发起退款申请（自动创建审批任务） | 工单所属客户 |
 
 #### GET /tickets
 
 ```
 查询参数：
-  ?status=pending          # 状态筛选
-  ?type=refund             # 类型筛选
-  ?priority=high           # 优先级筛选
-  ?user_id=uuid            # 客户筛选
-  ?assigned_to=uuid        # 指派人筛选
+  ?page=1&page_size=20     # 分页（page_size ≤ 100）
+  ?status=refund           # 状态筛选
+  ?type=refund             # 类型筛选（refund / complaint / ...）
 ```
+
+响应（TicketListResponse）：`{ "items": [TicketResponse...], "total": n, "page": 1, "page_size": 20 }`
+
+#### PATCH /tickets/{id}/status
+
+```json
+// Request
+{
+  "action": "complete",            // assign / process / reject / complete
+  "assigned_to": "uuid（可选，assign 时必填）",
+  "comment": "可选备注"
+}
+```
+
+状态流转：assign / process → `agent_processing`；reject → `rejected`；complete → `completed`（写 `resolved_at`）。
+
+#### POST /tickets/{id}/refund
+
+```json
+// Request
+{
+  "amount": 299.00,
+  "reason": "商品质量问题",
+  "idempotency_key": "可选，≤64 字符"
+}
+```
+
+- 相同 `idempotency_key` 再次提交（即使换工单）直接返回已有退款申请，不重复创建。
+- 不传 `idempotency_key` 时服务端自动生成（`IDMP-` 前缀）。
+- 只有工单所属客户、且工单 `type=refund` 时可申请；同一工单已有 `pending` 退款时再申请 → 400。
+- 响应：`RefundRequestResponse`（id / ticket_id / amount / reason / status / idempotency_key / reviewed_by / reviewer_name / reviewed_at / executed_at / created_at / updated_at）。其中 `executed_at` 当前恒为 null（见 `PROJECT_STATUS.md §八`）。
 
 #### GET /tickets/{id}
 
 ```json
-// Response
+// Response（TicketResponse，直接返回对象，无 code/data 包裹）
 {
-  "code": 0,
-  "data": {
-    "id": "uuid",
-    "ticket_no": "TK-20260001",
-    "type": "refund",
-    "priority": "normal",
-    "status": "pending_approval",
-    "customer_issue": "订单 20260001 中的耳机无法正常使用，申请退款",
-    "agent_intent": "refund_request",
-    "agent_solution": {
-      "action": "refund",
-      "amount": 299.00,
-      "reason": "商品质量问题，符合售后政策 7 天无理由退货",
-      "policy_ref": "电子产品售后政策 v2.0 第3条"
-    },
-    "customer": { "id": "uuid", "display_name": "张三" },
-    "order": { "id": "uuid", "order_no": "20260001", "status": "delivered" },
-    "created_at": "2026-01-15T10:05:00Z"
-  }
+  "id": "uuid",
+  "ticket_no": "TK-20260001",
+  "type": "refund",
+  "status": "pending_approval",
+  "priority": "normal",
+  "reason": "商品质量问题，符合售后政策 7 天无理由退货",
+  "description": "订单 20260001 中的耳机无法正常使用，申请退款",
+  "order_id": "uuid",
+  "assigned_to": null,
+  "assignee_name": null,
+  "username": "张三",
+  "resolved_at": null,
+  "records": [],
+  "created_at": "2026-01-15T10:05:00Z",
+  "updated_at": "2026-01-15T10:05:00Z"
 }
 ```
 
 ---
 
-### 2.8 人工审批 `GET/POST /api/v1/approvals`
+### 2.8 人工审批 `/api/v1/approvals` ✅
 
-| 方法 | 路径 | 说明 | 权限 |
-|------|------|------|------|
-| GET | /approvals | 审批任务列表 | approver / admin |
-| GET | /approvals/{id} | 审批详情 | approver / admin |
-| POST | /approvals/{id}/approve | 批准 | approver / admin |
-| POST | /approvals/{id}/reject | 拒绝 | approver / admin |
+> 实现现状：`backend/app/api/tickets.py` + `app/services/ticket.py`。与设计稿的差异：只有「列表」和 `PATCH /{id}/review` 两个端点，不存在 `GET /approvals/{id}`、`POST /approvals/{id}/approve`、`POST /approvals/{id}/reject`。
+
+| 方法 | 实际路径 | 说明 | 权限 |
+|------|----------|------|------|
+| GET | /approvals | 审批任务列表（分页 + 状态筛选；查询时惰性过期） | 已认证：approver/admin 全量；customer 仅本人工单相关审批 |
+| PATCH | /approvals/{id}/review | 审批（批准 / 驳回，含审批意见） | approver / admin |
 
 #### GET /approvals
 
 ```
 查询参数：
-  ?status=pending          # 待审批 / 已审批
+  ?page=1&page_size=20
+  ?status=pending          # pending / approved / rejected / expired
 ```
 
-#### POST /approvals/{id}/approve
+响应（ApprovalTaskListResponse）：
+
+```json
+{
+  "items": [
+    {
+      "id": "uuid",
+      "refund_request_id": "uuid",
+      "approver_id": null,
+      "approver_name": null,
+      "status": "pending",
+      "comment": null,
+      "decided_at": null,
+      "expires_at": "2027-01-02T12:00:00Z",
+      "created_at": "2026-12-30T12:00:00Z",
+      "updated_at": "2026-12-30T12:00:00Z"
+    }
+  ],
+  "total": 1,
+  "page": 1,
+  "page_size": 20
+}
+```
+
+- `expires_at` 默认 = 创建时间 + 72h；`approver_id` 在待指派时为 null。
+- 查询列表时，把 `status=pending` 且 `expires_at` 已过期的任务自动置为 `expired`（惰性过期，无后台定时任务）。
+
+#### PATCH /approvals/{id}/review
 
 ```json
 // Request
 {
-  "comment": "核实无误，同意退款"
-}
-
-// Response
-{
-  "code": 0,
-  "data": {
-    "id": "uuid",
-    "status": "approved",
-    "approved_at": "2026-01-15T11:00:00Z"
-  }
+  "action": "approved",           // approved / rejected（其他值 → 422）
+  "comment": "核实无误，同意退款"   // 可选，≤500 字符
 }
 ```
 
-#### POST /approvals/{id}/reject
+响应：`ApprovalTaskResponse`（字段同列表 item；审批后 `status` 为 approved/rejected、`approver_id`/`approver_name`/`decided_at` 已填）。
 
-```json
-// Request
-{
-  "comment": "超出退货期限，不予退款"
-}
-```
+副作用：
+
+- `approved`：`refund_requests.status=approved`，`tickets.status=completed`（写 `resolved_at`）。
+- `rejected`：`refund_requests.status=rejected`，`tickets.status=rejected`（写 `resolved_at`）。
+- 任务状态不是 `pending`（已审批或已过期）→ 400。过期任务需先经一次列表查询被标记为 `expired`。
+- ⚠️ 审批通过后**不会**自动调用 LangGraph `resume_workflow()`，见 `PROJECT_STATUS.md §八`。
 
 ---
 
-### 2.9 知识库管理 `GET/POST/DELETE /api/v1/knowledge`
+### 2.9 知识库管理 `/api/v1/knowledge-bases` ✅
 
-| 方法 | 路径 | 说明 | 权限 |
-|------|------|------|------|
-| GET | /knowledge/bases | 知识库列表 | 已认证 |
-| POST | /knowledge/bases | 创建知识库 | admin |
-| GET | /knowledge/bases/{id} | 知识库详情 | 已认证 |
-| DELETE | /knowledge/bases/{id} | 删除知识库 | admin |
-| GET | /knowledge/bases/{id}/documents | 文档列表 | 已认证 |
-| POST | /knowledge/bases/{id}/documents/upload | 上传文档 | admin |
-| DELETE | /knowledge/documents/{id} | 删除文档 | admin |
-| POST | /knowledge/search | 知识检索测试 | 已认证 |
+> 实现现状：`backend/app/api/rag.py`。与设计稿的差异：实际前缀为 `/api/v1/knowledge-bases`（不是 `/api/v1/knowledge`）；检索是 `GET /{kb_id}/search?q=...&top_k=5`。⚠️ 当前这些端点**没有挂登录/角色依赖**（仅注入 db），见 `PROJECT_STATUS.md §八`。
 
-#### POST /knowledge/bases/{id}/documents/upload
+| 方法 | 实际路径 | 说明 |
+|------|----------|------|
+| GET | /knowledge-bases | 知识库列表 |
+| POST | /knowledge-bases | 创建知识库 |
+| GET | /knowledge-bases/{kb_id} | 知识库详情 |
+| DELETE | /knowledge-bases/{kb_id} | 删除知识库 |
+| POST | /knowledge-bases/{kb_id}/documents | 上传文档（multipart，字段 `file`；异步解析→分块→向量化） |
+| GET | /knowledge-bases/{kb_id}/documents | 文档列表 |
+| GET | /knowledge-bases/{kb_id}/documents/{doc_id} | 文档详情 |
+| DELETE | /knowledge-bases/{kb_id}/documents/{doc_id} | 删除文档（连同分块） |
+| GET | /knowledge-bases/{kb_id}/search | 检索测试（查询参数 `q`、`top_k`） |
+
+#### POST /knowledge-bases
+
+```json
+// Request（KnowledgeBaseCreate）
+{
+  "name": "售后政策库",
+  "description": "退货、退款、保修政策文档",
+  "type": "policy"                    // product_manual / faq / policy / general，可选
+}
+```
+
+响应（KnowledgeBaseResponse）：`id / name / description / type / document_count / created_at / updated_at`；
+列表 `GET /knowledge-bases` 返回 `{ "items": [...], "total": n }`。
+
+#### POST /knowledge-bases/{kb_id}/documents
 
 ```
 Content-Type: multipart/form-data
 
 字段：
   file: 二进制文件（.pdf / .docx / .txt / .md）
-  metadata: JSON 字符串（可选）
 ```
 
-#### POST /knowledge/search
+响应（DocumentResponse）：`id / knowledge_base_id / title / file_type / status / chunk_count / created_at / updated_at`。
+文档在后台任务中异步完成 解析 → 分块 → 向量化 → 入库，`status` 由 pending 变为 completed/failed；`GET /{kb_id}/documents/{doc_id}` 可轮询查看。
+
+#### GET /knowledge-bases/{kb_id}/search
+
+```
+查询参数：
+  q      必填，查询文本
+  top_k  可选，默认 5，范围 1–50
+```
 
 ```json
-// Request
+// Response（SearchResponse）
 {
-  "knowledge_base_id": "uuid",
   "query": "电子产品拆封后还能退款吗？",
-  "top_k": 5,
-  "rerank": true
-}
-
-// Response
-{
-  "code": 0,
-  "data": {
-    "results": [
-      {
-        "chunk_id": "uuid",
-        "document_name": "电子产品售后政策.md",
-        "content": "电子产品自签收之日起 7 天内，如包装完好、配件齐全，可申请无理由退货...",
-        "score": 0.92,
-        "metadata": { "page": 3, "chunk_index": 5 }
-      }
-    ],
-    "total_hits": 12
-  }
+  "results": [
+    {
+      "chunk_id": "uuid",
+      "content": "电子产品自签收之日起 7 天内，如包装完好、配件齐全，可申请无理由退货...",
+      "score": 0.92,
+      "chunk_index": 5,
+      "document_id": "uuid",
+      "document_title": "电子产品售后政策.md",
+      "knowledge_base_id": "uuid",
+      "knowledge_base_name": "售后政策库"
+    }
+  ],
+  "total": 1
 }
 ```
+
+> 说明：该端点直接调用 `search_chunks()`，只返回**向量相似度检索**结果（不带 rerank 开关）；混合检索 / BM25 / Rerank 在 Agent 工具层使用，不是本接口参数。
 
 ---
 

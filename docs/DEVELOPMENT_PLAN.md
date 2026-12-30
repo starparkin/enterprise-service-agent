@@ -24,7 +24,7 @@
 ### 第一阶段：需求分析与架构设计
 
 **预计工期**：2–3 天  
-**状态**：🔄 进行中
+**状态**：✅ 已完成（2026-12-24）
 
 #### 交付物
 
@@ -118,7 +118,7 @@
 ### 第四阶段：Agent 基础开发
 
 **预计工期**：5–7 天  
-**状态**：✅ 已完成（8 项中 7 项完成，4.8 测试留到 Phase 6 一起测）  
+**状态**：✅ 已完成（8/8）  
 **前置依赖**：第三阶段完成
 
 #### 任务清单
@@ -132,7 +132,7 @@
 | 4.5 | 参数提取 | Structured Output 提取订单号等参数 | ✅ |
 | 4.6 | 多轮对话 | 上下文管理、历史消息存储 | ✅ |
 | 4.7 | 工具调用循环 | Agent 自主选择工具，多轮调用（最多 5 轮） | ✅ |
-| 4.8 | Agent 基础测试 | 各工具单元测试 + 集成测试 | ⏳ |
+| 4.8 | Agent 基础测试 | 各工具单元测试 + 集成测试（`tests/test_agents_llm.py` / `test_agents_tools.py` / `test_agents_tool_funcs.py`） | ✅ |
 
 #### 业务工具规范
 
@@ -159,7 +159,7 @@
 ### 第五阶段：RAG 知识库
 
 **预计工期**：5–7 天  
-**状态**：✅ 已完成（11 项中 10 项完成，5.11 前端留到 Phase 8）  
+**状态**：✅ 已完成（后端 10/11，5.11 前端雏形归入第八阶段 8.8）  
 **前置依赖**：第三阶段完成（可与第四阶段并行）
 
 #### 任务清单
@@ -237,23 +237,23 @@
 ### 第七阶段：人工审批与业务闭环
 
 **预计工期**：5–7 天  
-**状态**：⏳ 未开始  
+**状态**：✅ 已完成（后端，2026-12-30；遗留项见 `docs/PROJECT_STATUS.md §八`）  
 **前置依赖**：第六阶段完成
 
 #### 任务清单
 
-| 序号 | 任务 | 说明 |
-|------|------|------|
-| 7.1 | 审批任务创建 | Agent 触发审批时自动创建 |
-| 7.2 | 审批接口 | 批准 / 拒绝，含审批意见 |
-| 7.3 | 审批权限 | RBAC 校验（approver / admin） |
-| 7.4 | 审批结果处理 | 批准 → 继续工作流，拒绝 → 更新工单 |
-| 7.5 | Agent Resume | 审批后恢复执行 |
-| 7.6 | 模拟退款执行 | 更新订单状态 + 退款记录 |
-| 7.7 | 幂等控制 | 幂等键防重复执行 |
-| 7.8 | 审批超时处理 | 超时自动过期 |
-| 7.9 | 工单状态流转 | 完整状态机实现 |
-| 7.10 | 完整业务闭环测试 | 10 个核心业务场景 |
+| 序号 | 任务 | 实现说明 | 状态 |
+|------|------|----------|------|
+| 7.1 | 审批任务创建 | `create_refund_request()` 创建 RefundRequest + ApprovalTask，`expires_at = now + 72h` | ✅ |
+| 7.2 | 审批接口 | `GET /api/v1/approvals`（分页+状态筛选）；`PATCH /api/v1/approvals/{id}/review`（action=approved/rejected + comment） | ✅ |
+| 7.3 | 审批权限 | 列表：admin/approver 全量、customer 仅本人工单相关；审批操作仅 admin/approver | ✅ |
+| 7.4 | 审批结果处理 | 批准 → refund approved + 工单 completed；拒绝 → refund rejected + 工单 rejected | ✅ |
+| 7.5 | Agent Resume | `resume_workflow()` / `human_approval_node`(interrupt) 已实现；审批接口未自动串联（见遗留项） | ⚠️ |
+| 7.6 | 模拟退款执行 | 审批通过即置 refund approved、工单 completed（模拟口径，不改 `orders.status`、无独立退款流水） | ✅ |
+| 7.7 | 幂等控制 | `refund_requests.idempotency_key` 唯一；请求体可选 `idempotency_key`，命中直接返回已有记录 | ✅ |
+| 7.8 | 审批超时处理 | `expires_at` 默认 72h；查询列表时惰性把过期 pending 标记 expired；过期任务再审 → 400 | ✅ |
+| 7.9 | 工单状态流转 | `PATCH /tickets/{id}/status` + 审批联动 | ✅ |
+| 7.10 | 完整业务闭环测试 | `tests/test_phase7_approval.py` 10 例自动化；10 个真实业务场景端到端未纳入自动化 | ✅ |
 
 #### 核心业务场景测试
 
@@ -276,6 +276,11 @@
 - [ ] 重复退款被幂等机制拦截
 - [ ] 服务重启后审批任务可继续处理
 - [ ] 退款执行前重新校验订单状态
+
+> **实现说明（2026-12-30）**
+> - 审批实际端点为 `PATCH /api/v1/approvals/{id}/review`；`GET /api/v1/approvals` 为审批列表。与 `API_SPEC.md §2.8` 设计稿的差异已在规范中标注。
+> - 本轮新增迁移：`20251229_add_idempotency_key.py`、`20251229b_nullable_approver_id.py`、`20251230_add_expires_at_to_approval_tasks.py`、`6ed8d6b720a4_merge_20251230a_and_5a1b2c3d4e5f.py`。
+> - 遗留 3 项（审批接口不自动 resume 工作流 / `executed_at` 未持久化 / 模拟退款不改订单状态）见 `docs/PROJECT_STATUS.md §八`。
 
 ---
 

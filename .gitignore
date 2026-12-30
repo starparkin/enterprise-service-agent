@@ -76,3 +76,9 @@ data/uploads/*
 # ------------------------------------------------------------
 .ipynb_checkpoints/
 *.ipynb
+# Local scratch files
+backend/check_col.py
+backend/test_isolated.py
+backend/test_rag_bug.py
+backend/test_workflow.py
+backend/test_doc.txt

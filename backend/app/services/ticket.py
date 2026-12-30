@@ -346,7 +346,7 @@ async def create_refund_request(
                     reviewed_by=dup.reviewed_by,
                     reviewer_name=None,
                     reviewed_at=dup.reviewed_at,
-                    executed_at=dup.executed_at,
+                    executed_at=None,
                     created_at=dup.created_at,
                     updated_at=dup.updated_at,
                 )
@@ -499,8 +499,6 @@ async def list_approvals(
     - 查询时自动将超时待审批任务标记为 expired
     """
     async with AsyncSessionLocal() as db:
-        from app.models.order import Ticket
-
         base_query = select(ApprovalTask).options(
             selectinload(ApprovalTask.approver),
             selectinload(ApprovalTask.refund_request).selectinload(RefundRequest.ticket),

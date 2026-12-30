@@ -155,7 +155,7 @@ class ApprovalTaskResponse(BaseModel):
     """审批任务详情。"""
     id: uuid.UUID
     refund_request_id: uuid.UUID
-    approver_id: uuid.UUID
+    approver_id: uuid.UUID | None
     approver_name: str | None
     status: ApprovalStatus
     comment: str | None

@@ -17,6 +17,7 @@ from app.api.deps import get_current_user
 from app.models.user import User
 from app.schemas.ticket import (
     ApprovalReviewRequest,
+    ApprovalTaskListResponse,
     ApprovalTaskResponse,
     RefundRequestCreate,
     RefundRequestResponse,
@@ -100,6 +101,23 @@ async def create_refund(
 # ============================================================
 # 审批
 # ============================================================
+
+@approval_router.get("", response_model=ApprovalTaskListResponse)
+async def list_approvals(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    status: str | None = Query(None, description="审批状态: pending/approved/rejected/expired"),
+    user: User = Depends(get_current_user),
+):
+    """审批任务列表（分页 + 状态筛选）。"""
+    result = await ticket_service.list_approvals(
+        user,
+        page=page,
+        page_size=page_size,
+        status=status,
+    )
+    return result
+
 
 @approval_router.patch("/{approval_id}/review", response_model=ApprovalTaskResponse)
 async def review_approval(

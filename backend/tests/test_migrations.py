@@ -73,7 +73,13 @@ async def test_users_table_has_sample_columns():
 @pytest.mark.asyncio
 async def test_no_orphan_tables():
     """数据库中不存在 Alembic 迁移范围外的多余表。"""
-    excluded = {"alembic_version"}  # Alembic 自身的版本表
+    excluded = {
+        "alembic_version",       # Alembic 自身的版本表
+        "checkpoint_blobs",      # LangGraph PostgresSaver
+        "checkpoints",           # LangGraph PostgresSaver
+        "checkpoint_migrations", # LangGraph PostgresSaver
+        "checkpoint_writes",     # LangGraph PostgresSaver
+    }
     async with AsyncSessionLocal() as session:
         result = await session.execute(
             text("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'")

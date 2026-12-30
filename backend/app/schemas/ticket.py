@@ -119,6 +119,7 @@ class RefundRequestCreate(BaseModel):
     """创建退款申请（与工单绑定）。"""
     amount: Decimal = Field(..., gt=0, description="退款金额")
     reason: str | None = Field(None, max_length=500, description="退款原因")
+    idempotency_key: str | None = Field(None, max_length=64, description="幂等键，相同 key 不重复创建")
 
 
 class RefundRequestResponse(BaseModel):
@@ -159,11 +160,20 @@ class ApprovalTaskResponse(BaseModel):
     status: ApprovalStatus
     comment: str | None
     decided_at: datetime | None
+    expires_at: datetime | None = Field(None, description="审批超时时间")
     created_at: datetime
     updated_at: datetime
 
     class Config:
         from_attributes = True
+
+
+class ApprovalTaskListResponse(BaseModel):
+    """审批任务列表（分页）。"""
+    items: list[ApprovalTaskResponse]
+    total: int
+    page: int
+    page_size: int
 
 
 # ============================================================

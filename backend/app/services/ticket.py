@@ -15,7 +15,7 @@ from __future__ import annotations
 import random
 import string
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -327,6 +327,30 @@ async def create_refund_request(
         if ticket.type != "refund":
             raise BadRequestException("只有退款类型工单才能申请退款")
 
+        # 幂等控制：相同 idempotency_key 直接返回已有记录
+        if data.idempotency_key:
+            existing_key = await db.execute(
+                select(RefundRequest).where(
+                    RefundRequest.idempotency_key == data.idempotency_key
+                )
+            )
+            dup = existing_key.scalar_one_or_none()
+            if dup:
+                return RefundRequestResponse(
+                    id=dup.id,
+                    ticket_id=dup.ticket_id,
+                    amount=dup.amount,
+                    reason=dup.reason,
+                    status=dup.status,
+                    idempotency_key=dup.idempotency_key,
+                    reviewed_by=dup.reviewed_by,
+                    reviewer_name=None,
+                    reviewed_at=dup.reviewed_at,
+                    executed_at=dup.executed_at,
+                    created_at=dup.created_at,
+                    updated_at=dup.updated_at,
+                )
+
         # 检查同 ticket 是否已有 pending 退款
         existing = await db.execute(
             select(RefundRequest).where(
@@ -341,7 +365,7 @@ async def create_refund_request(
             ticket_id=ticket_id,
             amount=data.amount,
             reason=data.reason,
-            idempotency_key=_gen_idempotency_key(),
+            idempotency_key=data.idempotency_key or _gen_idempotency_key(),
             status="pending",
         )
         db.add(refund)
@@ -361,6 +385,7 @@ async def create_refund_request(
         approval = ApprovalTask(
             refund_request_id=refund.id,
             status="pending",
+            expires_at=datetime.now(timezone.utc) + timedelta(hours=72),  # 72 小时超时
         )
         db.add(approval)
         await db.commit()
@@ -454,6 +479,92 @@ async def review_approval(
             status=approval.status,
             comment=approval.comment,
             decided_at=approval.decided_at,
+            expires_at=approval.expires_at,
             created_at=approval.created_at,
             updated_at=approval.updated_at,
         )
+
+
+async def list_approvals(
+    user: User,
+    page: int = 1,
+    page_size: int = 20,
+    status: str | None = None,
+) -> dict:
+    """分页查询审批任务。
+
+    权限：
+    - admin / approver → 查看全部审批任务
+    - 普通用户 → 查看与自己工单相关的审批
+    - 查询时自动将超时待审批任务标记为 expired
+    """
+    async with AsyncSessionLocal() as db:
+        from app.models.order import Ticket
+
+        base_query = select(ApprovalTask).options(
+            selectinload(ApprovalTask.approver),
+            selectinload(ApprovalTask.refund_request).selectinload(RefundRequest.ticket),
+        )
+
+        if status:
+            base_query = base_query.where(ApprovalTask.status == status)
+
+        # 普通用户只能看自己工单的审批
+        if user.role not in ("admin", "approver"):
+            base_query = base_query.join(
+                RefundRequest, ApprovalTask.refund_request_id == RefundRequest.id
+            ).join(
+                Ticket, RefundRequest.ticket_id == Ticket.id
+            ).where(Ticket.user_id == user.id)
+
+        # 审批超时自动过期
+        now_utc = datetime.now(timezone.utc)
+        expired_query = (
+            select(ApprovalTask)
+            .where(
+                ApprovalTask.status == "pending",
+                ApprovalTask.expires_at.isnot(None),
+                ApprovalTask.expires_at < now_utc,
+            )
+        )
+        expired_result = await db.execute(expired_query)
+        expired_count = 0
+        for expired in expired_result.scalars():
+            expired.status = "expired"
+            expired.decided_at = now_utc.replace(tzinfo=None)
+            expired.comment = "审批超时自动过期"
+            expired_count += 1
+        if expired_count:
+            await db.commit()
+
+        # count
+        count_query = select(func.count()).select_from(base_query.subquery())
+        total: int = (await db.execute(count_query)).scalar_one()
+
+        # items
+        items_query = base_query.offset((page - 1) * page_size).limit(page_size)
+        items_result = await db.execute(items_query)
+        approvals = items_result.unique().scalars().all()
+
+        items = [
+            ApprovalTaskResponse(
+                id=appr.id,
+                refund_request_id=appr.refund_request_id,
+                approver_id=appr.approver_id,
+                approver_name=appr.approver.display_name if appr.approver else None,
+                status=appr.status,
+                comment=appr.comment,
+                decided_at=appr.decided_at,
+                expires_at=appr.expires_at,
+                created_at=appr.created_at,
+                updated_at=appr.updated_at,
+            )
+            for appr in approvals
+        ]
+
+        return {
+            "items": items,
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+        }

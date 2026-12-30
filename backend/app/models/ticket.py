@@ -163,6 +163,9 @@ class ApprovalTask(BaseModel):
     decided_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), comment="审批时间"
     )
+    expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, comment="审批超时时间"
+    )
 
     # ---- 关系 ----
     refund_request: Mapped["RefundRequest"] = relationship("RefundRequest", back_populates="approval_task")

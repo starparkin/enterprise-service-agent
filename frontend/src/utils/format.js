@@ -41,6 +41,17 @@ export function formatNumber(value) {
   return Number.isFinite(number) ? number.toLocaleString('zh-CN') : '—'
 }
 
+export function formatDuration(milliseconds) {
+  const ms = Number(milliseconds)
+  if (!Number.isFinite(ms) || ms < 0) return '—'
+  if (ms < 1000) return `${Math.round(ms)} ms`
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} 秒`
+  const minutes = Math.floor(ms / 60_000)
+  const seconds = Math.round((ms % 60_000) / 1000)
+  if (minutes < 60) return `${minutes} 分 ${seconds} 秒`
+  return `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分`
+}
+
 export function shortId(value, length = 8) {
   if (!value) return '—'
   const text = String(value)

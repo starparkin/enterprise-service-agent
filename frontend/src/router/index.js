@@ -51,13 +51,13 @@ const routes = [
         path: 'assistant',
         name: 'assistant',
         component: () => import('@/views/AssistantView.vue'),
-        meta: { title: '智能客服', group: '智能服务', icon: 'ChatDotRound', hint: '待接入' },
+        meta: { title: '智能客服', group: '智能服务', icon: 'ChatDotRound' },
       },
       {
         path: 'agent-runs',
         name: 'agent-runs',
         component: () => import('@/views/AgentRunsView.vue'),
-        meta: { title: 'Agent 执行记录', group: '智能服务', icon: 'Cpu', hint: '待接入' },
+        meta: { title: 'Agent 执行记录', group: '智能服务', icon: 'Cpu', roles: ['admin', 'agent'] },
       },
       {
         path: '404',

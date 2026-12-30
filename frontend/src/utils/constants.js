@@ -81,6 +81,27 @@ export const DOCUMENT_STATUS = Object.freeze({
   failed: { label: '解析失败', tone: 'danger' },
 })
 
+export const AGENT_RUN_STATUS = Object.freeze({
+  running: { label: '执行中', tone: 'primary' },
+  completed: { label: '已完成', tone: 'success' },
+  pending_approval: { label: '待人工审批', tone: 'violet' },
+  failed: { label: '执行失败', tone: 'danger' },
+  interrupted: { label: '已中断', tone: 'neutral' },
+})
+
+export const AGENT_TOOL_LABELS = Object.freeze({
+  get_order_info: '查询订单详情',
+  get_order_list: '查询订单列表',
+  get_logistics_info: '查询物流信息',
+  get_product_info: '查询商品信息',
+  search_after_sales_policy: '检索售后政策',
+  check_refund_eligibility: '检查退款资格',
+  create_after_sales_ticket: '创建售后工单',
+  submit_refund_request: '提交退款申请',
+  get_ticket_status: '查询工单状态',
+  get_refund_status: '查询退款进度',
+})
+
 export function infoOf(map, key) {
   return map[key] || { label: key || '未知', tone: 'neutral' }
 }

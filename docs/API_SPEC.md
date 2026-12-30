@@ -4,9 +4,9 @@
 >
 > 版本：v1.0 | 协议：RESTful + SSE | 文档：FastAPI 自动生成 OpenAPI（/docs）
 >
-> **实现状态（2026-12-30）**：✅ 2.0 健康检查 · ✅ 2.1 认证 · ✅ 2.3 商品管理 · ✅ 2.4 订单管理 · ✅ 2.7 工单/退款 · ✅ 2.8 人工审批 · ✅ 2.9 知识库（RAG） · ⏳ 2.2 用户管理 · ⏳ 2.5 会话 · ⏳ 2.6 Agent 对话（SSE） · ⏳ 2.10 监控 · ⏳ 2.11 评估
+> **实现状态（2026-12-30 阶段八收尾更新）**：✅ 2.0 健康检查 · ✅ 2.1 认证 · ✅ 2.3 商品管理 · ✅ 2.4 订单管理 · ✅ 2.5 会话 · ✅ 2.6 Agent 对话（SSE） · ✅ 2.7 工单/退款 · ✅ 2.8 人工审批 · ✅ 2.9 知识库（RAG） · ✅ 2.10 监控 · ⏳ 2.2 用户管理 · ⏳ 2.11 评估
 >
-> 已实现部分的**路径 / 方法 / 字段以代码实际路由为准**（或看 `/docs` OpenAPI）；与下方设计稿不一致处已在对应小节标注「实现现状」。未标 ✅ 的模块只有设计稿，尚无后端实现。实际成功响应为业务对象本身（设计稿中的 `{code, data}` 包裹未采用），错误响应走 `app/core/exception_handlers.py` 的统一格式。
+> 已实现部分的**路径 / 方法 / 字段以代码实际路由为准**（或看 `/docs` OpenAPI）；与下方设计稿不一致处已在对应小节标注「实现现状」。未标 ✅ 的模块只有设计稿，尚无后端实现。实际成功响应为业务对象本身（设计稿中的 `{code, data}` 包裹未采用，登录等既有认证接口除外），错误响应走 `app/core/exception_handlers.py` 的统一格式。
 
 ---
 
@@ -260,6 +260,8 @@ GET /api/v1/orders?page=1&page_size=20&sort_by=created_at&sort_order=desc
 
 ### 2.5 会话管理 `GET/POST/DELETE /api/v1/conversations`
 
+> **实现现状（2026-12-30）**：`backend/app/api/conversations.py` + `app/services/agent_conversation.py`。以下设计稿中的 `POST /conversations` 返回实际是直接对象（HTTP 201），不是 `{code,data}`；**无重命名/更新接口**。实际响应字段见 `backend/app/schemas/agent.py`：会话为 `id/title/status/message_count/last_message_preview/created_at/updated_at`（详情多 `messages`），消息为 `id/conversation_id/role/content/token_count/metadata/created_at`。列表实际分页，返回 `{items,total,page,page_size}`；`DELETE` 实际返回 `{"deleted": true}`；`GET /{id}/messages` 实际返回消息数组。仅会话所属用户可访问，跨用户按不存在（404）处理；`POST /conversations` 的 `title` 可省略。
+
 | 方法 | 路径 | 说明 | 权限 |
 |------|------|------|------|
 | GET | /conversations | 会话列表 | 已认证（本人） |
@@ -291,6 +293,8 @@ GET /api/v1/orders?page=1&page_size=20&sort_by=created_at&sort_order=desc
 ---
 
 ### 2.6 Agent 对话 `POST /api/v1/agent`
+
+> **实现现状（2026-12-30）**：`backend/app/api/agent.py`，实际为 `POST /api/v1/agent/chat`（SSE `text/event-stream`，非 token 级模型流式）。请求 `conversation_id` 可省略（省略自动创建标题为「新会话」的会话），`message` 1–4000 字符；对话开始前校验归属。实际事件为 `thinking` / `tool_call` / `tool_result` / `message` / `approval_required` / `error` / `done`；`message` 一次返回完整回复 `chunk:false, final:true`；`approval_required` 在退款申请工具成功时发送；`done` 含 `agent_run_id/conversation_id/ticket_id/refund_id/status`。未发送 `knowledge_source`，也未启用逐 token 分片。路由调用 `app/agents/agent.py` 的工具循环 `run_agent()`，**不等于** LangGraph `run_workflow()` 的 HTTP 暴露；后者仍未挂路由（见 `PROJECT_STATUS.md §八`）。客户端断开会将运行记录标为 `interrupted`。
 
 | 方法 | 路径 | 说明 | 权限 |
 |------|------|------|------|
@@ -560,6 +564,8 @@ Content-Type: multipart/form-data
 ---
 
 ### 2.10 Agent 执行监控 `GET /api/v1/monitoring`
+
+> **实现现状（2026-12-30）**：`backend/app/api/monitoring.py` + `app/services/monitoring.py`，所有接口直接返回业务对象，无 `{code,data}` 包裹。`GET /monitoring/runs` 支持 `page/page_size(≤100)/status/date_from/date_to`，返回 `{items,total,page,page_size}`；`runs/{id}` 返回运行与 `tool_calls`。`stats` 返回 `today`（含 `running_runs` 和 `avg_duration_ms`）、`token_usage`（含 `total_tokens`）、`tool_calls`（`total/top_tools`）；`trajectory` 返回 `{agent_run_id,status,steps}`，步骤字段 `index/type/title/detail/status/timestamp/duration_ms`。运行记录与轨迹仅 admin/agent 可读；`costs` 仅 admin 且返回 `pricing_configured` 与说明，未配置单价时 `total_cost_usd=0` **不代表免费**。当前无评估接口。
 
 | 方法 | 路径 | 说明 | 权限 |
 |------|------|------|------|

@@ -138,6 +138,14 @@ if settings.DEBUG:
 from app.api.rag import router as rag_router
 app.include_router(rag_router)
 
+# 智能客服会话、Agent SSE 与执行监控路由
+from app.api.conversations import router as conversations_router
+from app.api.agent import router as agent_router
+from app.api.monitoring import router as monitoring_router
+app.include_router(conversations_router)
+app.include_router(agent_router)
+app.include_router(monitoring_router)
+
 
 # ============================================================
 # Health Check

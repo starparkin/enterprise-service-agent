@@ -33,9 +33,10 @@ npm.cmd run preview
 - `/tickets`：工单筛选、分页、详情时间线、处理/完成/驳回等按角色允许的状态操作。
 - `/approvals`：审批任务列表、筛选、详情与批准/驳回（仅 admin/approver）。
 - `/knowledge`：知识库新建/删除、文档上传/删除、解析轮询与语义检索。
-- `/assistant`、`/agent-runs`：**待接入说明页**，对应后端会话/SSE 与 Agent 监控接口尚未实现。
+- `/assistant`：真实会话列表、事件级 SSE 对话、工具调用步骤、安全 Markdown 渲染；仅本人会话可见，实时回复可跳转本次运行详情，刷新历史只显示已持久化内容。
+- `/agent-runs`：真实运行记录、筛选、详情抽屉、工具调用与轨迹、Token 统计和成本说明；仅 `admin` / `agent` 可访问，成本仅 `admin`。
 
-未实现评估中心：后端暂无评估接口，不提供模拟数据页面。
+未实现评估中心（8.11）：后端暂无评估接口，不提供模拟数据页面。Agent 对话当前使用基础 `run_agent()` 工具循环，不是 LangGraph `run_workflow()` 的 HTTP 暴露。
 
 ## 认证与接口边界
 
@@ -43,10 +44,11 @@ npm.cmd run preview
 - 会话（access token、refresh token、用户信息）保存在浏览器 `localStorage`。后端尚无 `/auth/logout`，本地退出不会撤销已签发的 JWT。
 - 登录接口返回 `{code: 20000, data}`，HTTP 层已适配；刷新只返回新 access token。
 - 订单物流、退款审批详情接口当前不存在；页面不展示虚构轨迹或金额，审批页提示先核对关联退款申请 ID。
+- 智能客服的 SSE 为事件级流式，`message` 一次返回完整回复；未配置模型单价时监控成本显示“不估算”，不将 0 当作真实费用。
 - 知识库后端路由目前未挂登录校验，前端路由守卫不能替代后端权限校验；此边界记录于 `docs/PROJECT_STATUS.md`。
 
 ## 验证
 
 - `npm.cmd run build` 成功；Vite 会给出部分 chunk 超过 900 kB 的体积提示，不影响运行。
-- 已通过真实 Edge 无头浏览器的 35 项业务/权限/知识库端到端检查，测试数据随后已清理；该临时脚本未纳入仓库。
+- 已通过真实 Edge 无头浏览器的 35 项业务/权限/知识库端到端检查，以及智能客服 SSE/Agent 监控的专项联调；本轮自建测试数据与临时脚本随后已清理，均不纳入仓库。
 - 第 8 阶段完成范围与后端回归结果记录在 `docs/PROJECT_STATUS.md §三 3.8`。

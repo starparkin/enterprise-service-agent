@@ -8,11 +8,11 @@
 
 ## 一、当前阶段
 
-**第八阶段：前端管理系统 ✅ 核心管理后台已交付（2026-12-30，8/11）→ 下一阶段：第九阶段「Agent 监控与评估」**
+**第八阶段：前端管理系统 ✅ 管理后台已交付（2026-12-30，10/11）→ 下一阶段：第九阶段「Agent 监控与评估」**
 
-- 后端第一～七阶段的功能代码、迁移、测试已落地（第七阶段基线提交 `4042884`）；第八阶段新增 `frontend/`，并补齐联调时发现的后端知识库解析/检索问题（见 §三 3.8）。
-- 第八阶段已完成 8.1～8.4、8.6～8.9：初始化、登录与路由守卫、管理后台布局、真实数据总览与 ECharts、订单、工单、退款审批、知识库管理与检索。
-- **8.5 智能客服、8.10 Agent 执行记录**目前是明确标注「待接入」的能力说明页，不伪造对话或运行记录；**8.11 评估中心**无后端接口，未创建假页面。这三项待第九阶段/后续补齐后端路由后接入，约束见 §八。
+- 后端第一～七阶段的功能代码、迁移、测试已落地；第八阶段新增 `frontend/`，并补齐联调所需知识库解析/检索修复及 `/conversations`、`/agent/chat`、`/monitoring` 真实后端能力（见 §三 3.8）。
+- 第八阶段已完成 8.1～8.10：初始化、登录与路由守卫、管理后台布局、真实数据总览与 ECharts、订单、工单、退款审批、知识库管理与检索、智能客服事件级 SSE、Agent 执行监控。
+- **8.11 评估中心**无后端接口，未创建假页面；不伪造评估案例、结果或报告，约束见 §八。智能客服的模型调用为事件级 SSE（`message` 一次返回完整回复），不是逐 token 分片；`/agent/chat` 调用基础 `run_agent()` 工具循环，不是 LangGraph `run_workflow()` 的 HTTP 暴露。
 
 ---
 
@@ -27,7 +27,7 @@
 | 五 | RAG 知识库 | ✅ 已完成 | 100%（11/11；5.11 前端并入 8.8 交付） |
 | 六 | LangGraph 工作流 | ✅ 已完成 | 100%（12/12） |
 | 七 | 人工审批与业务闭环 | ✅ 已完成（后端，遗留 3 项见 §八） | 10/10 |
-| 八 | 前端管理系统 | ✅ 核心管理后台可交付（3 项待后端接入） | 8/11 |
+| 八 | 前端管理系统 | ✅ 管理后台可交付（8.11 评估中心缺后端接口） | 10/11 |
 | 九 | Agent 监控与评估 | ⏳ 未开始 ← 下一阶段 | 0% |
 | 十 | 项目部署与简历包装 | ⏳ 未开始 | 0% |
 
@@ -148,7 +148,7 @@
 | 6.9~6.11 | 次数限制 / 超时 / 重试 | `max_turns`、节点异常处理、LLM `_call_with_retry` |
 | 6.12 | 工作流测试 | `tests/test_workflow.py`（状态/路由/节点单测） |
 
-入口：`app/agents/workflow.py` `run_workflow()` / `resume_workflow()` / `get_workflow_state()`；目前**没有 HTTP 路由暴露**（见 §八 阶段八前置缺口）。
+入口：`app/agents/workflow.py` `run_workflow()` / `resume_workflow()` / `get_workflow_state()`。阶段八新增的 `POST /api/v1/agent/chat` 调用的是 `app/agents/agent.py` 的基础工具循环 `run_agent()`，**LangGraph `run_workflow()` 目前仍没有 HTTP 路由暴露**（见 §八）。
 
 ### 3.7 第七阶段：人工审批与业务闭环 ✅（后端）
 
@@ -178,7 +178,7 @@
 | `alembic/versions/6ed8d6b720a4_merge_20251230a_and_5a1b2c3d4e5f.py` | 合并 `20251230a` 与 `5a1b2c3d4e5f` 两条 head |
 | `tests/test_phase7_approval.py` | 新增 10 个自动化测试 |
 
-### 3.8 第八阶段：前端管理系统 ✅（核心管理后台可交付，8/11）
+### 3.8 第八阶段：前端管理系统 ✅（管理后台可交付，10/11）
 
 **代码位置**：`frontend/`。保持既定技术栈：Vue 3 + Vite + Element Plus + Pinia + Vue Router + ECharts + Axios。开发/预览由 Vite 将 `/api` 代理到 `http://127.0.0.1:8000`；运行说明见 `frontend/README.md`。
 
@@ -188,13 +188,20 @@
 | 8.2 | 登录页 | ✅ | 登录表单、错误反馈、会话恢复、401 单次静默刷新、登出；Token 与用户存浏览器 `localStorage`（后端无 `/auth/logout`，本地登出不能撤销已签发 JWT） |
 | 8.3 | 布局框架 | ✅ | 深色侧栏、顶栏、面包屑、用户菜单、响应式布局；仅已登录的 admin/agent/approver 可进后台，越权访问显示 403 |
 | 8.4 | 运营总览 | ✅ | 由订单、工单、退款审批/知识库真实列表数据聚合；订单状态环形图、工单状态柱状图、最近工单 |
-| 8.5 | 智能客服 | ⏳ | `AssistantView.vue` 仅作待接入说明；无 Agent 对话 SSE 和会话接口 |
+| 8.5 | 智能客服 | ✅ | `AssistantView.vue`：真实会话列表/新建/删除、事件级 SSE 回复（thinking/tool_call/tool_result/message/approval/error/done）、工具步骤、安全 Markdown 渲染、本次执行状态与详情链接；仅本人会话可访问。SSE 为事件级流式，`message` 一次返回完整回复，不启用 token 分片。 |
 | 8.6 | 工单管理 | ✅ | 真实分页/状态与类型筛选、详情时间线、状态流转；按角色隐藏无权操作 |
 | 8.7 | 人工审批 | ✅ | 审批任务真实分页/状态筛选、审批意见提交、批准/驳回、状态联动；仅 admin/approver 可访问。列表接口不返回金额/原因，页面明确提示先核对关联退款申请 ID |
 | 8.8 | 知识库管理 | ✅ | 新建/删除知识库、文档上传/列表/删除、解析状态轮询、语义检索测试与来源展示 |
 | 8.9 | 订单管理 | ✅ | 真实订单分页、状态筛选、详情抽屉、支付与管理员发货；物流接口不存在，页面未虚构物流轨迹 |
-| 8.10 | Agent 监控 | ⏳ | `AgentRunsView.vue` 为待接入说明；监控接口未实现 |
+| 8.10 | Agent 监控 | ✅ | `AgentRunsView.vue`：真实运行记录分页与状态/时间筛选、执行详情抽屉（工具调用/错误/输入输出）、轨迹时间线、Token 统计与成本说明；运行/轨迹/统计仅 admin/agent，成本仅 admin，未配置模型单价不估算金额。 |
 | 8.11 | 评估中心 | ⏳ | 评估接口未实现，本阶段不提供假数据页面 |
+
+**8.5 / 8.10 后端接口补齐（2026-12-30）**
+
+- 新增 `backend/app/api/conversations.py`（列表/创建/详情/删除/消息，仅本人、跨用户按 404）、`backend/app/api/agent.py`（`POST /api/v1/agent/chat` SSE，自动创建空会话可用、同会话串行、运行与工具调用落库、客户端断开标记 `interrupted`）、`backend/app/api/monitoring.py`（`runs` 列表与详情、`trajectory`、`stats`、`costs` RBAC）。
+- 新增 `backend/app/services/agent_conversation.py`、`backend/app/services/monitoring.py`、`backend/app/schemas/agent.py`；`backend/app/main.py` 已挂载三个路由。
+- `backend/app/agents/agent.py`：按工具 schema 将 `user_id` 等上下文参数注入工具调用，避免查询到其他账号的数据；`backend/app/agents/tool_funcs.py` 同步适配。
+- 边界：监控成本当前未配置单价（`pricing_configured=false`），`total_cost_usd=0` 不代表免费；会话不提供重命名接口；后端会话历史只持久化用户/最终回复与工具元数据，不回传每次运行的 `agent_run_id`，因此刷新/重进历史只显示内容，实时发送保留执行步骤与详情链接。LangGraph 工作流与评估中心仍未暴露 HTTP 接口。
 
 **联调中补齐的后端问题（不改变接口契约）**
 
@@ -205,9 +212,10 @@
 
 **本轮验证（2026-12-30）**
 
-- 前端：`npm.cmd run build` 成功（Vite 8.4.6，2289 modules；仅有部分 chunk 超过 900 kB 的构建提示）。
-- 真实浏览器端到端：Microsoft Edge 无头模式 35 项检查通过，覆盖四角色登录、路由守卫/403、真实列表与筛选、订单支付、工单处理/驳回与时间线、审批通过/驳回与联动、知识库创建→上传→解析→检索→删除；测试创建的数据及上传文件已清理。临时脚本不入库。
-- 后端主回归：159 passed, 12 deselected；其中 `tests/test_rag.py` 13 passed。
+- 前端：`npm.cmd run build` 成功（Vite 8.4.6，2291 modules；部分 chunk 超过 900 kB 的构建体积提示仍存在，不影响功能）。
+- 真实浏览器端到端（基础 8.1～8.4/8.6～8.9）：Microsoft Edge 无头模式 35 项检查通过，覆盖四角色登录、路由守卫/403、真实列表与筛选、订单支付、工单处理/驳回与时间线、审批通过/驳回与联动、知识库创建→上传→解析→检索→删除；测试创建的数据及上传文件已清理。临时脚本不入库。
+- 8.5/8.10 真实浏览器联调（Microsoft Edge + 真实后端/LLM）：客服账号创建会话并真实发消息，生成了 `get_order_list` 工具调用、`completed` 运行记录和订单回复；验证安全 Markdown 粗体渲染、本次执行状态、点击运行详情自动打开轨迹抽屉；admin 可查看统计/成本说明/工具调用；approver 访问监控被拒绝并跳转 403，侧栏不显示运营监控入口。控制台/页面错误/HTTP≥400 监听为空。临时 Playwright 脚本与截图不入库；本轮自建 p8 测试账号与运行数据在验收后清理。
+- 后端回归（本轮复跑）：文档化主回归 `159 passed, 12 deselected`；`tests/test_main.py tests/test_agents_tools.py tests/test_agents_tool_funcs.py` `42 passed`。未运行真实 LLM/网络手工脚本。
 
 ---
 
@@ -252,7 +260,7 @@
 | M3 | 四 | Agent 可完成基本工具调用 | ✅ 2026-12-30 |
 | M4 | 五 + 六 | RAG + LangGraph 工作流完整 | ✅ 2026-12-30 |
 | M5 | 七 | 人工审批闭环验证通过 | ✅ 2026-12-30（后端，3 项遗留待收口） |
-| M6 | 八 | 核心管理后台可演示 | ✅ 2026-12-30（智能客服、Agent 记录、评估中心待后端） |
+| M6 | 八 | 管理后台可演示 | ✅ 2026-12-30（8.1～8.10 完成；8.11 评估中心无后端接口未实现） |
 | M7 | 九 | 评估报告产出 | 待定 |
 | M8 | 十 | Docker Compose 一键部署 + 简历材料 | 待定 |
 
@@ -271,7 +279,7 @@
 - 需真实 LLM / 网络的脚本（`tests/manual_test_llm.py`、`tests/manual_test_agent.py`）不在 pytest 自动化内，需手工执行。
 - 测试依赖本地 PostgreSQL（含 pgvector）；数据库不可达相关用例会失败或跳过。
 - 运行前先 `cd backend` 并用 `.venv\Scripts\pytest.exe`。
-- 第八阶段收尾复跑：后端主回归 `159 passed, 12 deselected`（含 `tests/test_rag.py` 13 passed）；前端 `npm.cmd run build` 成功；真实 Edge 浏览器 35 项业务/权限/知识库流程检查通过（临时测试，不纳入 pytest 数量）。
+- 第八阶段收尾复跑：后端主回归 `159 passed, 12 deselected`；`test_main` + Agent 工具相关 `42 passed`；前端 `npm.cmd run build` 成功；真实 Edge 浏览器基础 35 项检查及 8.5/8.10 客服 SSE/监控 RBAC 专项联调通过（临时测试，不纳入 pytest 数量）。
 
 ---
 
@@ -287,14 +295,17 @@
 | 6 | `RefundRequest` 模型未映射 `executed_at` | 审批通过时 `refund.executed_at = ...` 不会落库；接口响应 `executed_at` 恒为 None | ⚠️ 待收口 |
 | 7 | 模拟退款未更新订单状态 | 审批通过仅置 `refund_requests.status=approved`、`tickets.status=completed`；`orders.status` 未置 `refunded`，无独立退款流水 | ⚠️ 待收口（按“模拟退款”设计，视需要补） |
 | 8 | 知识库接口未挂登录/角色校验 | `app/api/rag.py` 的 `router` 只注入 `db`，未依赖 `get_current_user`；未登录即可增删知识库与文档 | ⚠️ 待收口（第八阶段未改其后端权限语义；前端路由守卫不能替代后端鉴权） |
-| 9 | 智能客服、Agent 监控、评估中心缺后端接口 | 8.5、8.10 为明确待接入说明页，8.11 未实现；页面不展示模拟数据 | ⏳ 待后端能力就绪后接入 |
+| 9 | 评估中心缺后端接口 | 8.11 未实现，不展示模拟数据；8.5 智能客服与 8.10 Agent 监控已补齐真实后端并接入 | ⏳ 待后端能力就绪后接入 |
 | 10 | 审批列表缺退款金额、原因和关联订单信息 | 审批人只能按任务字段查看并依据退款申请 ID 另行核对；不能在同一页面完成信息核对 | ⚠️ 当前后端契约限制，前端已明确提示 |
 | 11 | 前端生产包部分 chunk > 900 kB | ECharts/Element Plus 等首屏与图表依赖未做细粒度拆包，构建有体积提示，不影响功能 | 🟡 后续优化 |
+| 12 | `/agent/chat` 未使用 LangGraph `run_workflow()` | 当前路由调用基础 `run_agent()` 工具循环；工作流 Python 入口与自动审核 resume 仍未暴露到 HTTP，审批页不会自动恢复工作流 | ⚠️ 设计边界，后续按需统一 |
+| 13 | 智能客服为事件级而非 token 级 SSE，历史不保留运行链接 | `message` 一次返回完整回复；刷新/重进历史仅展示持久化用户/最终回复，实时发送才保留工具步骤与本次运行详情链接 | 🟡 当前实现边界，已在界面说明 |
+| 14 | 监控成本未配置模型单价 | `pricing_configured=false`、`total_cost_usd=0`，页面明确说明不估算，不将 0 展示为免费或真实成本 | 🟡 待配置价格后启用 |
 
-### 阶段八前置缺口（后端接口尚未实现）
+### 阶段八接口收口与剩余边界
 
-- `POST /api/v1/agent/chat`（SSE 流式）与 `/api/v1/conversations`：仅在 `API_SPEC.md §2.6` 中设计，`app/api/` 下无对应路由（`main.py` 当前只挂载 auth / products / orders / tickets / rag）。LangGraph 工作流目前只有 Python 入口 → **8.5 智能客服仅能保留待接入说明页**。
-- `/api/v1/monitoring`、`/api/v1/evaluation`：属第九阶段，尚未实现 → **8.10 Agent 执行记录仅能保留待接入说明页，8.11 评估中心未建页面**。
+- `POST /api/v1/agent/chat`（事件级 SSE）与 `/api/v1/conversations` 已实现并挂载，8.5 已接真实数据；实际响应与设计差异见 `API_SPEC.md §2.5/2.6`。该路由调用基础 `run_agent()`，LangGraph `run_workflow()` 仍无 HTTP 暴露。
+- `/api/v1/monitoring` 已实现并挂载，8.10 已接真实运行/轨迹/统计/成本说明；仅 admin/agent 可看运行，成本仅 admin。`/api/v1/evaluation` 仍未实现 → **8.11 评估中心未建页面**。
 - 5.11 知识库管理前端雏形已并入 **8.8** 交付；知识库后端接口已就绪且检索已联调通过（见 3.5、3.8）；接口未鉴权风险仍在 §八 编号 8。
 
 ---
@@ -308,6 +319,6 @@
 5. ✅ 第五阶段：RAG 知识库（11/11，5.11 归入 8.8 交付）
 6. ✅ 第六阶段：LangGraph 工作流（12/12）
 7. ✅ 第七阶段：人工审批与业务闭环（后端完成；遗留 3 项见 §八）
-8. ✅ 第八阶段：前端管理系统（核心管理后台 8/11 可交付；智能客服、Agent 执行记录、评估中心待后端）
-9. ⏳ 第九阶段：Agent 监控与评估（下一阶段）——补齐监控、评估和 Agent 对话/会话接口后，再替换 8.5、8.10 占位说明并接入 8.11
+8. ✅ 第八阶段：前端管理系统（管理后台 10/11：8.1～8.10 完成；评估中心 8.11 待后端接口）
+9. ⏳ 第九阶段：Agent 监控与评估（下一阶段）——运行监控已有基础实现；补齐评估接口与数据集后接入 8.11，并评估 LangGraph 工作流统一接入及自动审批 resume
 10. ⏳ 第十阶段：项目部署与简历包装

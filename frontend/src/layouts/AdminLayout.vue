@@ -48,8 +48,10 @@ const navGroups = computed(() => {
     {
       label: '智能服务',
       items: [
-        { name: 'assistant', title: '智能客服', icon: ChatDotRound, path: '/assistant', hint: '待接入' },
-        { name: 'agent-runs', title: 'Agent 执行记录', icon: Cpu, path: '/agent-runs', hint: '待接入' },
+        { name: 'assistant', title: '智能客服', icon: ChatDotRound, path: '/assistant' },
+        ...(auth.hasRole(['admin', 'agent'])
+          ? [{ name: 'agent-runs', title: 'Agent 执行记录', icon: Cpu, path: '/agent-runs' }]
+          : []),
       ],
     },
   ]

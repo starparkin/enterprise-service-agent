@@ -30,6 +30,9 @@ from app.core.database import AsyncSessionLocal
 from app.models.order import Logistics, Order, OrderItem
 from app.models.product import Product, ReturnPolicy
 from app.models.ticket import RefundRequest, Ticket
+from app.models.user import User
+from app.schemas.ticket import RefundRequestCreate, TicketCreateRequest
+from app.services import ticket as ticket_service
 
 logger = structlog.get_logger(__name__)
 
@@ -548,49 +551,55 @@ async def create_after_sales_ticket(
         return ToolResult(success=False, error="用户身份无效。")
 
     async with AsyncSessionLocal() as db:
-        # 校验订单（如果提供了）
+        # 兼容 LLM 传订单号或 UUID；服务层仍会校验订单归属。
         order_uid: uuid.UUID | None = None
         if order_id:
-            oid = _try_uuid(order_id)
-            if oid:
-                stmt = select(Order).where(Order.id == oid)
-            else:
-                stmt = select(Order).where(Order.order_no == order_id)
+            order_uid = _try_uuid(order_id)
+            stmt = (
+                select(Order).where(Order.id == order_uid)
+                if order_uid
+                else select(Order).where(Order.order_no == order_id)
+            )
             order = (await db.execute(stmt)).scalars().one_or_none()
             if order is None:
                 return ToolResult(success=False, error=f"订单 '{order_id}' 不存在。")
+            if order.user_id != user_uid:
+                return ToolResult(success=False, error="该订单不属于当前用户，无法创建工单。")
             order_uid = order.id
 
-        # 生成工单号
-        from app.services.ticket import _gen_ticket_no
-
-        ticket = Ticket(
-            ticket_no=_gen_ticket_no(),
-            user_id=user_uid,
-            order_id=order_uid,
-            type=ticket_type,
-            status="open",
-            priority="normal",
-            reason=reason,
-            description=description,
+    try:
+        ticket = await ticket_service.create_ticket(
+            user_uid,
+            TicketCreateRequest(
+                order_id=order_uid,
+                type=ticket_type,
+                reason=reason,
+                description=description,
+            ),
         )
-        db.add(ticket)
-        await db.commit()
-        await db.refresh(ticket)
+    except ValueError as exc:
+        return ToolResult(success=False, error=f"工单参数校验失败：{exc}")
+    except Exception as exc:
+        # AppException 的 message 给 LLM 可直接理解；其他异常不泄露内部细节。
+        message = getattr(exc, "message", None)
+        if message:
+            return ToolResult(success=False, error=str(message))
+        logger.exception("agent_create_ticket_failed", error=str(exc))
+        return ToolResult(success=False, error="创建工单失败，请稍后重试。")
 
-        return ToolResult(
-            success=True,
-            data={
-                "ticket_id": str(ticket.id),
-                "ticket_no": ticket.ticket_no,
-                "type": ticket.type,
-                "status": ticket.status,
-                "reason": ticket.reason,
-                "order_id": str(order_uid) if order_uid else None,
-                "created_at": ticket.created_at.isoformat() if ticket.created_at else None,
-                "message": f"工单 {ticket.ticket_no} 已创建成功，我们将尽快处理。",
-            },
-        )
+    return ToolResult(
+        success=True,
+        data={
+            "ticket_id": str(ticket.id),
+            "ticket_no": ticket.ticket_no,
+            "type": ticket.type.value if hasattr(ticket.type, "value") else ticket.type,
+            "status": ticket.status.value if hasattr(ticket.status, "value") else ticket.status,
+            "reason": ticket.reason,
+            "order_id": str(order_uid) if order_uid else None,
+            "created_at": ticket.created_at.isoformat() if ticket.created_at else None,
+            "message": f"工单 {ticket.ticket_no} 已创建成功，我们将尽快处理。",
+        },
+    )
 
 
 # ============================================================
@@ -629,11 +638,13 @@ async def submit_refund_request(
         return ToolResult(success=False, error="用户身份无效。")
 
     async with AsyncSessionLocal() as db:
-        # 查工单
+        # 支持工单号或 UUID；仅允许操作本人、refund 类型、尚未关闭的工单。
+        ticket_uid = _try_uuid(ticket_id)
         stmt = (
             select(Ticket)
-            .options(selectinload(Ticket.refund_requests))
-            .where(Ticket.ticket_no == ticket_id)
+            .where(Ticket.id == ticket_uid)
+            if ticket_uid
+            else select(Ticket).where(Ticket.ticket_no == ticket_id)
         )
         ticket = (await db.execute(stmt)).scalars().one_or_none()
 
@@ -643,51 +654,46 @@ async def submit_refund_request(
         if ticket.user_id != user_uid:
             return ToolResult(success=False, error="该工单不属于当前用户，无法提交退款。")
 
-        if ticket.status in ("closed", "cancelled"):
-            return ToolResult(success=False, error=f"工单已{ticket.status}，无法再提交退款申请。")
+        if ticket.type != "refund":
+            return ToolResult(success=False, error="只有退款类型工单才能申请退款。")
 
-        # 检查是否已有退款申请
-        pending_refunds = [r for r in ticket.refund_requests if r.status == "pending"]
-        if pending_refunds:
-            return ToolResult(
-                success=False,
-                error="该工单已有退款申请正在审批中，请耐心等待。",
-            )
-
-        # 按已有服务层逻辑：从工单获取关联订单金额
-        from decimal import Decimal
-
-        refund_amount = Decimal("0")
+        refund_amount = None
         if ticket.order_id:
             order = await db.get(Order, ticket.order_id)
             if order and order.total_amount:
                 refund_amount = order.total_amount
+        if refund_amount is None or refund_amount <= 0:
+            return ToolResult(success=False, error="工单未关联可退款金额的订单，无法提交退款。")
 
-        # 创建退款申请
-        refund = RefundRequest(
-            ticket_id=ticket.id,
-            amount=refund_amount,
-            reason=reason,
-            status="pending",
-            idempotency_key=f"IDMP-{uuid.uuid4().hex[:8]}",
-        )
-        db.add(refund)
-        await db.commit()
-        await db.refresh(refund)
+        user = await db.get(User, user_uid)
 
-        return ToolResult(
-            success=True,
-            data={
-                "refund_id": str(refund.id),
-                "ticket_id": str(ticket.id),
-                "ticket_no": ticket.ticket_no,
-                "amount": str(refund.amount),
-                "reason": refund.reason,
-                "status": refund.status,
-                "created_at": refund.created_at.isoformat() if refund.created_at else None,
-                "message": f"退款申请已提交，金额 {refund.amount} 元，请等待审批。",
-            },
+    try:
+        refund = await ticket_service.create_refund_request(
+            user,
+            ticket.id,
+            RefundRequestCreate(amount=refund_amount, reason=reason),
         )
+    except Exception as exc:
+        message = getattr(exc, "message", None)
+        if message:
+            return ToolResult(success=False, error=str(message))
+        logger.exception("agent_submit_refund_failed", error=str(exc))
+        return ToolResult(success=False, error="提交退款申请失败，请稍后重试。")
+
+    return ToolResult(
+        success=True,
+        data={
+            "refund_id": str(refund.id),
+            "ticket_id": str(ticket.id),
+            "ticket_no": ticket.ticket_no,
+            "amount": str(refund.amount),
+            "reason": refund.reason,
+            "status": refund.status.value if hasattr(refund.status, "value") else refund.status,
+            "requires_approval": True,
+            "created_at": refund.created_at.isoformat() if refund.created_at else None,
+            "message": f"退款申请已提交，金额 {refund.amount} 元，请等待审批。",
+        },
+    )
 
 
 # ============================================================

@@ -68,16 +68,16 @@ async def search_chunks(
 
     # 2. 构建查询
     #    使用 pgvector 的余弦距离运算符 (<=>)
-    #    相似度 = 1 - 距离
-    cosine_dist = DocumentChunk.embedding.op("<=>")(query_embedding)
-    similarity_expr = (1.0 - cosine_dist).label("similarity")
+    #    为避免 1.0 - (...) 表达式在 SQLAlchemy 异步绑定时的参数异常，
+    #    SQL 层只计算距离，Python 侧转换相似度。
+    cosine_dist = DocumentChunk.embedding.op("<=>")(query_embedding).label("cosine_dist")
 
     stmt = (
         select(
             DocumentChunk,
             Document,
             KnowledgeBase,
-            similarity_expr,
+            cosine_dist,
         )
         .join(Document, DocumentChunk.document_id == Document.id)
         .join(KnowledgeBase, Document.knowledge_base_id == KnowledgeBase.id)
@@ -92,24 +92,26 @@ async def search_chunks(
     if kb_id is not None:
         stmt = stmt.where(Document.knowledge_base_id == kb_id)
 
-    # 相似度过滤
+    # 相似度过滤 → 余弦距离过滤（距离越小越相似）
     if min_score > 0:
-        stmt = stmt.where(similarity_expr >= min_score)
+        max_distance = 1.0 - min_score
+        stmt = stmt.where(cosine_dist <= max_distance)
 
-    # 排序 + 限制
-    stmt = stmt.order_by(similarity_expr.desc()).limit(top_k)
+    # 排序 + 限制（距离升序 = 相似度降序）
+    stmt = stmt.order_by(cosine_dist).limit(top_k)
 
     result = await db.execute(stmt)
     rows = result.all()
 
     # 3. 转换为 RetrievalResult
     items: list[RetrievalResult] = []
-    for chunk, doc, kb, similarity in rows:
+    for chunk, doc, kb, distance in rows:
+        similarity = 1.0 - float(distance)
         items.append(
             RetrievalResult(
                 chunk_id=chunk.id,
                 content=chunk.content,
-                score=round(float(similarity), 4),
+                score=round(similarity, 4),
                 chunk_index=chunk.chunk_index,
                 document_id=doc.id,
                 document_title=doc.title,

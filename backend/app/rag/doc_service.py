@@ -88,6 +88,11 @@ async def delete_document(db: AsyncSession, doc_id: uuid.UUID) -> bool:
     for chunk in chunks.scalars():
         chunk.is_deleted = True
     await db.flush()
+
+    # 重建 BM25 索引
+    from app.rag.hybrid import refresh_bm25_index
+    await refresh_bm25_index(db)
+
     return True
 
 
@@ -163,6 +168,10 @@ async def process_document(
         await db.flush()
 
         logger.info("文档处理完成: %s (%d 分块)", doc.title, len(chunk_records))
+
+        # 重建 BM25 索引
+        from app.rag.hybrid import refresh_bm25_index
+        await refresh_bm25_index(db)
 
     except Exception:
         logger.exception("文档处理失败: %s", doc.title)

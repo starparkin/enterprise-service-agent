@@ -7,3 +7,6 @@
 - conversation: 多轮对话管理
 - agent: Agent 工具调用循环（run_agent）
 """
+
+# 确保 tool_funcs 模块的装饰器在工具注册表使用前执行
+from app.agents import tool_funcs  # noqa: F401

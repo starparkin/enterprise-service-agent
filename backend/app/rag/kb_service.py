@@ -57,6 +57,11 @@ async def delete_kb(db: AsyncSession, kb_id: uuid.UUID) -> bool:
     for doc in docs.scalars():
         doc.is_deleted = True
     await db.flush()
+
+    # 重建 BM25 索引
+    from app.rag.hybrid import refresh_bm25_index
+    await refresh_bm25_index(db)
+
     return True
 
 

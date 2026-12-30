@@ -12,7 +12,7 @@
 
 import uuid
 
-from sqlalchemy import select, func
+from sqlalchemy import select, func, cast, Float
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.knowledge import DocumentChunk, Document, KnowledgeBase
@@ -70,13 +70,19 @@ async def search_chunks(
     #    使用 pgvector 的余弦距离运算符 (<=>)
     #    为避免 1.0 - (...) 表达式在 SQLAlchemy 异步绑定时的参数异常，
     #    SQL 层只计算距离，Python 侧转换相似度。
-    cosine_dist = DocumentChunk.embedding.op("<=>")(query_embedding).label("cosine_dist")
+    cosine_dist = cast(
+        DocumentChunk.embedding.op("<=>")(query_embedding), Float
+    ).label("cosine_dist")
 
     stmt = (
         select(
-            DocumentChunk,
-            Document,
-            KnowledgeBase,
+            DocumentChunk.id,
+            DocumentChunk.chunk_index,
+            DocumentChunk.content,
+            Document.id,
+            Document.title,
+            KnowledgeBase.id,
+            KnowledgeBase.name,
             cosine_dist,
         )
         .join(Document, DocumentChunk.document_id == Document.id)
@@ -105,18 +111,27 @@ async def search_chunks(
 
     # 3. 转换为 RetrievalResult
     items: list[RetrievalResult] = []
-    for chunk, doc, kb, distance in rows:
+    for (
+        chunk_id,
+        chunk_index,
+        content,
+        document_id,
+        document_title,
+        knowledge_base_id,
+        knowledge_base_name,
+        distance,
+    ) in rows:
         similarity = 1.0 - float(distance)
         items.append(
             RetrievalResult(
-                chunk_id=chunk.id,
-                content=chunk.content,
+                chunk_id=chunk_id,
+                content=content,
                 score=round(similarity, 4),
-                chunk_index=chunk.chunk_index,
-                document_id=doc.id,
-                document_title=doc.title,
-                knowledge_base_id=kb.id,
-                knowledge_base_name=kb.name,
+                chunk_index=chunk_index,
+                document_id=document_id,
+                document_title=document_title,
+                knowledge_base_id=knowledge_base_id,
+                knowledge_base_name=knowledge_base_name,
             )
         )
 

@@ -125,7 +125,7 @@ async def refresh_bm25_index(db: AsyncSession) -> None:
             _bm25_cache._kb_chunks[kb_id] = chunks
             _bm25_cache._kb_indexes[kb_id] = BM25Okapi(tokens)
 
-    logger.info("BM25 索引重建完成", total_chunks=len(all_chunks), kbs=len(kb_map))
+    logger.info("BM25 索引重建完成: %d 个分块，%d 个知识库", len(all_chunks), len(kb_map))
 
 
 def _ensure_bm25_loaded() -> None:
